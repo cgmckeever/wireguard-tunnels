@@ -200,7 +200,9 @@ ip=$(jq -r .ip <<< "$server")
 pub=$(jq -r .pub <<< "$server")
 [[ "$host" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "Nord's API gave a server name I can't use: '$host'"
 [[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "Nord's API gave $host an address I can't use: '$ip'"
-[[ "$pub" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]] || die "Nord's API gave $host a key that isn't WireGuard's: '$pub'"
+# wg_key <text>: a WireGuard key's shape (32 bytes in base64: 43 characters and "=")
+wg_key() { [[ "$1" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]]; }
+wg_key "$pub" || die "Nord's API gave $host a key that isn't WireGuard's: '$pub'"
 short="${host%%.*}"
 city=$(jq -r .city <<< "$server" | one_line)
 place="${city:+$city, }$cname"
@@ -249,6 +251,9 @@ fi
 key=$(api users/services/credentials --config <(printf 'user = "token:%s"\n' "$(tr -d ' \t\r\n"' < "$TOKEN_FILE")") \
     | jq -r '.nordlynx_private_key // empty') || exit 1      # api said why
 [ -n "$key" ] || die "no NordLynx key (is the token in $TOKEN_FILE still valid?)"
+# The private key is checked like the server's: it's written into the file whole. Never
+# echoed: a bad one is only said to be bad.
+wg_key "$key" || die "Nord's API gave a NordLynx key that isn't WireGuard's shape (not written)"
 
 # 9. Write it (only if it changed)
 mkdir -p "$dir" && chmod 700 "$dir" || die "can't create $dir"

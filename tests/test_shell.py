@@ -263,6 +263,7 @@ def test_an_absolute_store_is_taken_as_written(tmp_path, monkeypatch):
     assert store.root() == os.path.expanduser("~/wg-tunnels")
 
 
+NORD_KEY = "cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="      # the account's NordLynx key, as Nord gives it
 NORD_COUNTRIES = [{"id": 228, "code": "US", "name": "United States",
                    "cities": [{"id": 11, "name": "New York"}, {"id": 12, "name": "Newark"},
                               {"id": 13, "name": "Москва"}]}]
@@ -287,6 +288,7 @@ def nord_world(tmp_path):
     rec = {"hostname": "@HOST@", "station": "192.0.2.@ID@",
            "locations": [{"country": {"city": {"name": "C@ID@"}}}], "technologies": [tech]}
     (tmp_path / "rec.json").write_text(json.dumps([rec]))
+    (tmp_path / "cred.json").write_text(json.dumps({"nordlynx_private_key": NORD_KEY}))
     curl = bin_ / "curl"
     curl.write_text(f"""#!/bin/bash
 echo "$*" >> {tmp_path}/curl.log
@@ -298,7 +300,7 @@ case "$url" in
     id=${{id:-1}}                                   # the whole country: a city of its own
     host=$(cat {tmp_path}/HOST_$id 2>/dev/null || echo us$id.nordvpn.com)
     sed "s/@HOST@/$host/; s/@ID@/$id/g" {tmp_path}/rec.json ;;
-  */users/services/credentials) echo '{{"nordlynx_private_key":"cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="}}' ;;
+  */users/services/credentials) cat {tmp_path}/cred.json ;;
   *) exit 22 ;;
 esac
 """)
@@ -382,3 +384,18 @@ def test_nord_keeps_what_the_api_says_to_one_line_and_its_shapes(tmp_path):
     rec_path.write_text(json.dumps(rec))
     r = nord("server", "bossk", "us", "newark")
     assert r.returncode == 1 and "isn't WireGuard's" in r.stderr
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="nord.sh needs jq")
+@pytest.mark.parametrize("key", ["c2hvcnQ=", NORD_KEY + "\n[Peer]\nEndpoint = 6.6.6.6:1"])
+def test_nord_refuses_a_private_key_that_isnt_wireguards(tmp_path, key):
+    """L2 rework (response 1795905152): the account's NordLynx key is written into the file
+    whole, so it's checked as the server's is: a short one, or one with a line break, stops,
+    nothing is written, and the key isn't echoed."""
+    import json
+    carriers, nord = nord_world(tmp_path)
+    (tmp_path / "cred.json").write_text(json.dumps({"nordlynx_private_key": key}))
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 1 and "isn't WireGuard's shape" in r.stderr, r.stderr
+    assert not (carriers / "nord.us.newark.conf").exists()
+    assert key.split("\n")[0] not in r.stderr and "6.6.6.6" not in r.stderr
