@@ -253,6 +253,7 @@ it, this repo reads only each server's `login` and `carriers/`.
     openwrt/
       fruitsalad-tm/  one OpenWrt router's settings (wrt-ctl's own, below)
     device-list.json wireguard-tools' device numbers
+    README-tools.md  wireguard-tools' note on this folder
 ```
 
 ### Devices
@@ -934,9 +935,9 @@ wireguard-tools' [Adding jumps from your machine](https://github.com/cgmckeever/
 
 ### Pucks (wireguard-tools)
 
-A *puck* is a small computer, such as a Raspberry Pi, left on a friend's home
-network. Clients of one of your wireguard-tools servers can then exit from the
-friend's home IP, or reach that home's network. Pucks are part of
+A *puck* is a small computer (a Raspberry Pi) or an OpenWrt travel router, left
+on a friend's home network. Clients of one of your wireguard-tools servers can
+then exit from the friend's home IP, or reach that home's network. Pucks are part of
 wireguard-tools: its [tunnel-puck](https://github.com/cgmckeever/wireguard-tools/tree/main/tunnel-puck#readme)
 sets them up, and its `tpk-ctl` keeps each puck's settings in
 `fleet/pucks/<puck>/`. This repo never reads them.
