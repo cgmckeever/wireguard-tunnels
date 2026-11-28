@@ -122,6 +122,11 @@ if [ -z "$country" ]; then
     die "no Nord country '${country_arg}'${near:+; did you mean: $near}"
 fi
 IFS=$'\t' read -r cid cc cname < <(jq -r '[.id, (.code | ascii_downcase), .name] | @tsv' <<< "$country")
+# What Nord's API says goes into lines of a file wgt-ctl pushes to servers: one line each,
+# and the shapes a config needs (a line break in one would add lines of its own).
+one_line() { tr '\n\r\t' '   ' | tr -d '\000-\037\177' | sed -E 's/  +/ /g; s/^ //; s/ $//'; }
+cname=$(one_line <<< "$cname")
+[[ "$cid" =~ ^[0-9]+$ ]] && [[ "$cc" =~ ^[a-z]{2}$ ]] || die "Nord's API gave a country I can't use (id '$cid', code '$cc')"
 
 # 4. The city: any (Nord's pick in the whole country), or one of Nord's
 cities=()
@@ -191,8 +196,13 @@ if [ -z "$server" ]; then
 fi
 [ -n "$server" ] || die "all $(wc -l <<< "$recs" | tr -d ' ') servers Nord recommends in $where are used by other Nord files"
 host=$(jq -r .host <<< "$server")
+ip=$(jq -r .ip <<< "$server")
+pub=$(jq -r .pub <<< "$server")
+[[ "$host" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || die "Nord's API gave a server name I can't use: '$host'"
+[[ "$ip" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "Nord's API gave $host an address I can't use: '$ip'"
+[[ "$pub" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$ ]] || die "Nord's API gave $host a key that isn't WireGuard's: '$pub'"
 short="${host%%.*}"
-city=$(jq -r .city <<< "$server")
+city=$(jq -r .city <<< "$server" | one_line)
 place="${city:+$city, }$cname"
 
 # 7. A server's jump code: nd-<cc>, or for a city its first three letters and
@@ -259,9 +269,9 @@ trap 'rm -f "$tmp"' EXIT
     echo "DNS = $DNS"
     echo
     echo "[Peer]"
-    echo "PublicKey = $(jq -r .pub <<< "$server")"
+    echo "PublicKey = $pub"
     echo "AllowedIPs = 0.0.0.0/0, ::/0"
-    echo "Endpoint = $(jq -r .ip <<< "$server"):$PORT"
+    echo "Endpoint = $ip:$PORT"
     echo "PersistentKeepalive = 25"
 } > "$tmp"
 chmod 600 "$tmp"

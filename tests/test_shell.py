@@ -283,7 +283,7 @@ def nord_world(tmp_path):
     bin_.mkdir()
     (tmp_path / "countries.json").write_text(json.dumps(NORD_COUNTRIES))
     tech = {"identifier": "wireguard_udp",
-            "metadata": [{"name": "public_key", "value": "PUB@ID@" + "A" * 38 + "="}]}
+            "metadata": [{"name": "public_key", "value": "PUB" + "A" * 40 + "="}]}      # 44: WireGuard's shape
     rec = {"hostname": "@HOST@", "station": "192.0.2.@ID@",
            "locations": [{"country": {"city": {"name": "C@ID@"}}}], "technologies": [tech]}
     (tmp_path / "rec.json").write_text(json.dumps([rec]))
@@ -295,6 +295,7 @@ case "$url" in
   */servers/countries) cat {tmp_path}/countries.json ;;
   *servers/recommendations*)
     id=$(sed -n 's/.*country_city_id[^=]*=\\([0-9]*\\).*/\\1/p' <<< "$url")
+    id=${{id:-1}}                                   # the whole country: a city of its own
     host=$(cat {tmp_path}/HOST_$id 2>/dev/null || echo us$id.nordvpn.com)
     sed "s/@HOST@/$host/; s/@ID@/$id/g" {tmp_path}/rec.json ;;
   */users/services/credentials) echo '{{"nordlynx_private_key":"cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="}}' ;;
@@ -351,3 +352,33 @@ def test_nord_names_a_city_with_no_latin_letters_by_its_id(tmp_path):
     assert r.returncode == 0, r.stderr
     assert jump_line(carriers / "nord.us.conf").startswith("# jump: nd-us ")
     assert jump_line(carriers / "nord.us.c13.conf").startswith("# jump: nd2-us ")
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="nord.sh needs jq")
+def test_nord_keeps_what_the_api_says_to_one_line_and_its_shapes(tmp_path):
+    """L2 (review 1795904321): a line break in a name from Nord's API would add lines of its
+    own to a file jump-add pushes to servers; it's flattened. An address or key that isn't
+    one stops, and nothing is written."""
+    import json
+    carriers, nord = nord_world(tmp_path)
+    rec_path = tmp_path / "rec.json"
+    rec = json.loads(rec_path.read_text())
+    rec[0]["locations"][0]["country"]["city"]["name"] = "Evil\n[Peer]\nEndpoint = 6.6.6.6:1"
+    rec_path.write_text(json.dumps(rec))
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 0, r.stderr
+    text = (carriers / "nord.us.newark.conf").read_text()
+    assert text.splitlines().count("[Peer]") == 1 and "6.6.6.6" in jump_line(carriers / "nord.us.newark.conf")
+    assert len([x for x in text.splitlines() if x.startswith("Endpoint")]) == 1
+    for field, bad in (("station", "192.0.2.1\nPostUp = id"), ("station", "not-an-ip")):
+        rec[0][field] = bad
+        rec_path.write_text(json.dumps(rec))
+        (carriers / "nord.us.newark.conf").unlink(missing_ok=True)
+        r = nord("server", "bossk", "us", "newark")
+        assert r.returncode == 1 and "an address I can't use" in r.stderr, r.stderr
+        assert not (carriers / "nord.us.newark.conf").exists()
+    rec[0]["station"] = "192.0.2.12"
+    rec[0]["technologies"][0]["metadata"][0]["value"] = "short="
+    rec_path.write_text(json.dumps(rec))
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 1 and "isn't WireGuard's" in r.stderr
