@@ -254,3 +254,39 @@ def test_extract_on_a_terminal_asks_and_a_no_changes_nothing(tmp_path):
     assert p.returncode == 1 and "Nothing extracted" in out, (out, err)
     assert {q.name: q.read_text() for q in cfg.iterdir()} == before
     assert not list(cfg.parent.glob(".extract.*"))
+
+
+KEY = "cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="
+PUB = "cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA="
+
+
+@pytest.mark.parametrize("line,out", [
+    (f"PrivateKey = {KEY}", "PrivateKey = <removed>"),
+    (f"  preshared key: {KEY}", "  preshared key: <removed>"),
+    (f"2026-11-28 10:00:01 wg-quick: set private-key {KEY} (an old log line)",
+     "2026-11-28 10:00:01 wg-quick: set private-key <key> (an old log line)"),
+    (f"PublicKey = {PUB}", f"PublicKey = {PUB}"),
+    (f"peer: {PUB}", f"peer: {PUB}"),
+    (f"  public key: {PUB}", f"  public key: {PUB}"),
+    ("Endpoint = 162.159.192.1:2408", "Endpoint = 162.159.192.1:2408"),
+])
+def test_diag_redacts_keys_wherever_they_are_but_keeps_public_ones(line, out):
+    """L1 (review 1795904321): the key-named lines, then anything key-shaped elsewhere."""
+    r = subprocess.run(["bash", "-c", functions("redact") + "\nredact"], input=line + "\n",
+                       capture_output=True, text=True)
+    assert r.stdout == out + "\n"
+
+
+def test_diag_writes_its_file_for_you_alone(tmp_path):
+    """L1: whatever the umask, the diag file is 0600 in a 0700 folder (sudo stubbed)."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "sudo").write_text("#!/bin/bash\necho 'diag body'\n")
+    (bin_ / "sudo").chmod(0o755)
+    out = tmp_path / "d" / "diag.txt"
+    env = dict(os.environ, WG_CONFIG_HOME=str(tmp_path / "store"), PATH=f"{bin_}:{os.environ['PATH']}")
+    r = subprocess.run(["bash", "-c", f"umask 022; {functions('die', 'cmd_diag')}\nsudo() {{ command sudo \"$@\"; }}\n"
+                        f"cmd_diag {out}"], env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert out.read_text() == "diag body\n"
+    assert out.stat().st_mode & 0o777 == 0o600 and out.parent.stat().st_mode & 0o777 == 0o700

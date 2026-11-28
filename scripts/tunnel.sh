@@ -1346,15 +1346,24 @@ cmd_resume() {
 # repo's copy as root (works when the daemon is broken); the file is yours.
 cmd_diag() {
     local out="${1:-$WG_CONFIG_HOME/diag/diag-$(date +%Y%m%d-%H%M%S).txt}"
-    mkdir -p "$(dirname "$out")" || die "diag: can't make $(dirname "$out")"
-    sudo "$0" _diag > "$out" || { rm -f "$out"; die "diag: failed"; }
+    # Yours alone, whatever your umask: it's meant to be shared, but by you (keys are
+    # redacted, addresses and names aren't)
+    (
+        umask 077
+        mkdir -p -m 700 "$(dirname "$out")" || die "diag: can't make $(dirname "$out")"
+        sudo "$0" _diag > "$out" || { rm -f "$out"; die "diag: failed"; }
+    ) || exit 1
     echo "$out"
 }
 
-# Private and preshared keys out of configs, wg output and the log
+# Private and preshared keys out of configs, wg output and the log: the lines that name
+# them, then anything key-shaped anywhere else (an old log line, say), as wgq_filter does.
+# A line that says it holds a public key (PublicKey =, public key:, wg's peer:) keeps it:
+# those are what a shared diag is read for.
 redact() {
     sed -E 's/^([[:space:]]*([Pp][Rr][Ii][Vv][Aa][Tt][Ee]|[Pp][Rr][Ee][Ss][Hh][Aa][Rr][Ee][Dd])[Kk][Ee][Yy][[:space:]]*=).*/\1 <removed>/
-            s/((private|preshared) key:).*/\1 <removed>/'
+            s/((private|preshared) key:).*/\1 <removed>/
+            /([Pp]ublic[ _]?[Kk]ey|^[[:space:]]*peer:)/!s/[A-Za-z0-9+\/]{42,43}=?/<key>/g'
 }
 
 cmd_diag_root() {
