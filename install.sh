@@ -17,7 +17,7 @@
 #                 this Mac's device folder $WG_CONFIG_HOME/devices/<name> (default
 #                 ~/wg-tunnels; asked the first time, then kept in devices/.default);
 #                 a Cloudflare WARP account and $(brew --prefix)/etc/wireguard/warp.conf;
-#                 the daemon (/usr/local/sbin/wg-tunnels + LaunchDaemon, sudo)
+#                 the daemon (/Library/PrivilegedHelperTools/wg-tunnels + LaunchDaemon, sudo)
 #   --device <name>
 #                 This Mac's device name, without asking (e.g. mbp-1: the name
 #                 its wg-tools configs end in). Needed the first time when

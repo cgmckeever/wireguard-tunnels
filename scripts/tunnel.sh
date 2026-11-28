@@ -29,7 +29,7 @@
 #                           Both: extract, then import
 #   tunnel.sh update        Update the daemon from this copy, only if it differs
 #                           (every command that asks the daemon does this too)
-#   tunnel.sh install       Install /usr/local/sbin/wg-tunnels and its LaunchDaemon
+#   tunnel.sh install       Install /Library/PrivilegedHelperTools/wg-tunnels and its LaunchDaemon
 #   tunnel.sh uninstall     Take everything down, remove both (configs are kept)
 #   tunnel.sh rotate-warp   New Cloudflare WARP keys: registers a new account
 #                           (install.sh), imports it, and reconnects a warped
@@ -80,7 +80,10 @@
 # handshaking, then restarts it, and restarts anything that died.
 
 LABEL="com.local.wg-tunnels"
-INSTALLED="/usr/local/sbin/wg-tunnels"
+# The daemon and its files live where only root can write (their folders too): it runs as
+# root, so a copy, config or state another process of yours could swap would run as root.
+# Not /usr/local (Homebrew makes /usr/local/sbin and /usr/local/etc yours) or $PREFIX.
+INSTALLED="/Library/PrivilegedHelperTools/wg-tunnels"
 PLIST="/Library/LaunchDaemons/${LABEL}.plist"
 LOG="/var/log/wg-tunnels.log"
 TUNNEL_PREFIX="warped."
@@ -103,7 +106,7 @@ export PATH="${WGT_PATH:+$WGT_PATH:}$PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 # Root-owned. Testing without root (the repo copy only: see above): WGT_TEST=1 plus WGT_ETC,
 # WGT_RUN, WGT_WG_RUN, WGT_WARP_SRC and WGT_PATH (stand-ins for route, wg, wg-quick, netstat)
-ETC="${WGT_ETC:-$PREFIX/etc/wg-tunnels}"
+ETC="${WGT_ETC:-/var/db/wg-tunnels}"   # root's, like its parent
 RUN="${WGT_RUN:-/var/run/wg-tunnels}"
 CONF="$ETC/conf"                       # <iface>.conf, 0600 (private keys)
 TSV="$ETC/tunnels.tsv"                 # name iface kind endpoint-ip
@@ -950,7 +953,7 @@ valid_minutes() { [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 1440 ];
 cmd_install_root() {
     local src="$1"
     need_root install
-    [ -d /usr/local/sbin ] || install -d -m 755 /usr/local/sbin   # Homebrew may own it: leave it be
+    install -d -m 755 -o root -g wheel "$(dirname "$INSTALLED")"
     install -d -m 755 -o root -g wheel "$ETC" "$STATE"
     install -d -m 700 -o root -g wheel "$CONF"
     install -m 755 -o root -g wheel "$src" "$INSTALLED"
@@ -1099,6 +1102,11 @@ cmd_uninstall_root() {
 NOT_INSTALLED="Not installed — run install.sh (or tunnel.sh install for just the daemon)"
 # install_stale: run from the repo, and the installed daemon isn't this copy
 install_stale() { [ "$0" != "$INSTALLED" ] && ! cmp -s "$0" "$INSTALLED"; }
+
+# as_root_copy: the copy to run as root for diag and breakglass: the installed one, in a
+# folder only root can write, when it's there; else this one (no daemon installed yet).
+# (install and import's preview run this copy on purpose: it's what's being installed.)
+as_root_copy() { if [ -x "$INSTALLED" ]; then echo "$INSTALLED"; else echo "$0"; fi; }
 
 root() {
     [ -x "$INSTALLED" ] || die "$NOT_INSTALLED"
@@ -1358,7 +1366,7 @@ cmd_diag() {
     (
         umask 077
         mkdir -p -m 700 "$(dirname "$out")" || die "diag: can't make $(dirname "$out")"
-        sudo "$0" _diag > "$out" || { rm -f "$out"; die "diag: failed"; }
+        sudo "$(as_root_copy)" _diag > "$out" || { rm -f "$out"; die "diag: failed"; }
     ) || exit 1
     echo "$out"
 }
@@ -1417,7 +1425,7 @@ cmd_breakglass() {
     echo "Breakglass: stop every tunnel and put the normal connection back"
     stop_app_tunnels
     # The repo copy, not the installed one: works when that's missing or broken
-    sudo "$0" _breakglass "$WG_CONFIG_HOME"
+    sudo "$(as_root_copy)" _breakglass "$WG_CONFIG_HOME"
 }
 
 cmd_down() {

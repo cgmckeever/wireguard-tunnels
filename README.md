@@ -164,7 +164,7 @@ choice 2.
 | Homebrew packages | `wireguard-tools` (`wg`, `wg-quick`, `wireguard-go`), `wgcf` (WARP accounts), `jq` (`nord.sh`), `qrencode` ([qr.sh](#a-tunnel-as-a-qr-code)) | `wgcf`, `jq`, `qrencode` |
 | Folders | This Mac's device, `~/wg-tunnels/devices/<mac>/`; writes `<mac>` to `.default` | A first device, if you name one: `~/wg-tunnels/devices/<device>/` (`singbox.sh new`) |
 | WARP | Registers a free WARP account for this Mac (`wgcf register`, which accepts Cloudflare's terms of service) and writes `$(brew --prefix)/etc/wireguard/warp.conf` from it | The first device's own account |
-| Daemon | Installs `/usr/local/sbin/wg-tunnels` (a copy of `tunnel.sh`) and the `com.local.wg-tunnels` LaunchDaemon, using `sudo`, when the repo copy differs or the LaunchDaemon is missing | none |
+| Daemon | Installs `/Library/PrivilegedHelperTools/wg-tunnels` (a copy of `tunnel.sh`) and the `com.local.wg-tunnels` LaunchDaemon, using `sudo`, when the repo copy differs or the LaunchDaemon is missing | none |
 
 | Option | What |
 |--------|------|
@@ -567,9 +567,9 @@ What it installs:
 
 What the daemon does, for debugging or curiosity.
 
-`tunnel.sh` is both the command and, installed as `/usr/local/sbin/wg-tunnels`,
+`tunnel.sh` is both the command and, installed as `/Library/PrivilegedHelperTools/wg-tunnels`,
 the root daemon. `import` copies each config to
-`$(brew --prefix)/etc/wg-tunnels` (root-owned, interfaces named `wtN`) and
+`/var/db/wg-tunnels` (root-owned, interfaces named `wtN`) and
 resolves endpoint hostnames there, since DNS can be cut off while switching.
 `up` and `down` record what's wanted and wake the daemon, which does the work
 and reports progress back to the waiting command. The WARP side of a warped
@@ -598,8 +598,13 @@ new gateway) and runs those checks at once, so a tunnel recovers in seconds.
 | Path | What |
 |------|------|
 | `$(brew --prefix)/etc/wireguard/warp.conf` | WARP for `wg-quick`, written by `install.sh` |
-| `$(brew --prefix)/etc/wg-tunnels/` | The daemon's copies: `conf/`, `tunnels.tsv`, `state/` |
-| `/usr/local/sbin/wg-tunnels` | The daemon (a copy of `tunnel.sh`) |
+| `/var/db/wg-tunnels/` | The daemon's copies: `conf/`, `tunnels.tsv`, `state/` |
+| `/Library/PrivilegedHelperTools/wg-tunnels` | The daemon (a copy of `tunnel.sh`) |
+
+The daemon and its copies sit where only root can write, folders included: it runs as root,
+so a file another process of yours could replace would run as root. (Not `/usr/local`:
+Homebrew makes `/usr/local/sbin` and `/usr/local/etc` yours.) `wg` and `wg-quick` are still
+Homebrew's, in a folder of yours: see [CLAUDE.md](CLAUDE.md).
 | `/Library/LaunchDaemons/com.local.wg-tunnels.plist` | Its LaunchDaemon |
 | `/var/run/wg-tunnels/status` | Live state, read by `status` and the menu bar |
 | `/var/log/wg-tunnels.log` | The daemon's log |
@@ -608,7 +613,7 @@ new gateway) and runs those checks at once, so a tunnel recovers in seconds.
 
 ```sh
 tunnel.sh uninstall                                       # tunnels down, daemon removed
-sudo rm -rf "$(brew --prefix)/etc/wg-tunnels"            # the daemon's config copies
+sudo rm -rf /var/db/wg-tunnels                            # the daemon's config copies
 rm -f "$(brew --prefix)/etc/wireguard/warp.conf"
 rm -rf ~/wg-tunnels/devices/<mac>                         # this Mac's configs and WARP account: keep a copy if you need them
 rm -f ~/wg-tunnels/devices/.default                       # or point it at another device: tunnel.sh default

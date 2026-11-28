@@ -40,8 +40,20 @@ the behavior; this file says how to change it without tangling it again.
   wireguard-tools. Each is written when missing and never changed, and
   neither is a device: everything that lists `devices/` takes folders only.
 - **`tunnel.sh` stays one standalone bash file.** It's the root daemon,
-  copied to `/usr/local/sbin/wg-tunnels`, so it must never source or import
+  copied to `/Library/PrivilegedHelperTools/wg-tunnels`, so it must never source or import
   code from this user-writable repo.
+- **What runs as root lives where only root writes.** The daemon
+  (`$INSTALLED`) and its files (`$ETC` = `/var/db/wg-tunnels`: `conf/`, `state/`,
+  `tunnels.tsv`), folders included, never `/usr/local` or Homebrew's prefix (Homebrew makes
+  those yours). `diag` and `breakglass` run the installed copy (`as_root_copy`); `install`
+  and import's preview run the repo copy as root by design (it's what's installed). The
+  menu bar plugin names the same two paths (pinned). The `WGT_*` test seams are ignored
+  when it runs as `$INSTALLED`.
+  - **Residual, known:** `wg` and `wg-quick` are Homebrew's, first on the daemon's PATH, in
+    `$PREFIX/bin`, a folder of yours: a process as you can replace them, and the daemon
+    runs them as root. So can a process that edits `$PREFIX/etc/wireguard/warp.conf`'s
+    values (the daemon renders it, hooks stripped). Closing that would mean the daemon
+    carrying its own WireGuard tools; it doesn't.
   - Its copies of shared rules are pinned to `wgtun/` by
     `tests/test_tunnel_sh.py`: keepalive 25, WARP's MTU and 80-byte
     overhead, the `warped.` prefix (in any case, `_lib.sh`'s too), WARP alone's name, device names, what a

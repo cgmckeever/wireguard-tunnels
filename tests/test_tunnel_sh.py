@@ -346,15 +346,33 @@ def test_import_installs_the_daemons_copies_and_removes_what_left(tmp_path):
 def test_the_installed_copy_ignores_the_test_seams(tmp_path):
     """L3 (review 1795904321): run as $INSTALLED, WGT_TEST and the rest are dropped, so a
     root-only command still needs root, and the folders are the real ones. (A copy that
-    names itself $INSTALLED stands in for /usr/local/sbin/wg-tunnels.)"""
+    names itself $INSTALLED stands in for the installed daemon.)"""
     src, etc, imp = import_world(tmp_path)
     fake = tmp_path / "sbin" / "wg-tunnels"
     fake.parent.mkdir()
     with open(TUNNEL_SH, encoding="utf-8") as f:
         text = f.read()
-    fake.write_text(text.replace('INSTALLED="/usr/local/sbin/wg-tunnels"', f'INSTALLED="{fake}"', 1))
+    installed = re.search(r'^INSTALLED="[^"]+"$', text, re.M).group(0)
+    fake.write_text(text.replace(installed, f'INSTALLED="{fake}"', 1))
     assert imp("dry").returncode == 0                       # the repo copy: the seams apply
     r = imp("dry", script=str(fake))
     if os.geteuid() != 0:
         assert r.returncode == 1 and "needs root" in r.stderr, r.stderr
     assert not etc.exists()
+
+
+def test_the_daemon_and_its_files_live_where_only_root_writes():
+    """M1 (review 1795904321): $INSTALLED and $ETC aren't under /usr/local or Homebrew's
+    prefix (Homebrew makes those folders yours), and the menu bar plugin reads the same two
+    paths."""
+    with open(TUNNEL_SH, encoding="utf-8") as f:
+        text = f.read()
+    installed = re.search(r'^INSTALLED="([^"]+)"$', text, re.M).group(1)
+    etc = re.search(r'^ETC="\$\{WGT_ETC:-([^}]+)\}"', text, re.M).group(1)
+    assert installed == "/Library/PrivilegedHelperTools/wg-tunnels" and etc == "/var/db/wg-tunnels"
+    for path in (installed, etc):
+        assert not path.startswith(("/usr/local", "/opt/homebrew", "$PREFIX")), path
+    with open(os.path.join(store.SCRIPTS, "swiftbar", "tunnel-status.5s.sh"), encoding="utf-8") as f:
+        plugin = f.read()
+    assert f"INSTALLED={installed}" in plugin and f"TSV={etc}/tunnels.tsv" in plugin
+    assert "/usr/local/sbin" not in plugin and "/usr/local/etc" not in plugin

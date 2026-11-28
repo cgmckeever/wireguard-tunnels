@@ -20,9 +20,8 @@ SELF="${SWIFTBAR_PLUGIN_PATH:-$0}"
 SCRIPTS="$(cd "$(dirname "$(readlink -f "$SELF")")/.." && pwd)"
 TUNNEL="$SCRIPTS/tunnel.sh"
 STATUS=/var/run/wg-tunnels/status
-for TSV in /opt/homebrew/etc/wg-tunnels/tunnels.tsv /usr/local/etc/wg-tunnels/tunnels.tsv; do
-    [ -f "$TSV" ] && break
-done
+TSV=/var/db/wg-tunnels/tunnels.tsv              # tunnel.sh's $ETC/tunnels.tsv
+INSTALLED=/Library/PrivilegedHelperTools/wg-tunnels   # tunnel.sh's $INSTALLED
 
 st() { awk -v k="$1" '$1 == k {$1 = ""; sub(/^ /, ""); print; exit}' "$STATUS" 2>/dev/null; }
 # kv <text> <key>: the value of a key=value line (Cloudflare's trace)
@@ -383,9 +382,9 @@ echo "--Log | bash=\"$TUNNEL\" param1=log terminal=true"
 echo "--Export Diagnostics… | bash=\"$SELF\" param1=run param2=diag terminal=false"
 echo "--Rotate WARP Keys | bash=\"$SELF\" param1=run param2=rotate-warp terminal=false refresh=true"
 # The daemon is a copy of the repo's tunnel.sh: flag it when a git pull changed that
-if [ ! -x /usr/local/sbin/wg-tunnels ]; then
+if [ ! -x "$INSTALLED" ]; then
     echo "--Install Daemon (not installed) | bash=\"$SELF\" param1=run param2=update terminal=false refresh=true"
-elif cmp -s "$TUNNEL" /usr/local/sbin/wg-tunnels && [ -f /Library/LaunchDaemons/com.local.wg-tunnels.plist ]; then   # as tunnel.sh update judges it
+elif cmp -s "$TUNNEL" "$INSTALLED" && [ -f /Library/LaunchDaemons/com.local.wg-tunnels.plist ]; then   # as tunnel.sh update judges it
     echo "--Update Daemon | bash=\"$SELF\" param1=run param2=update terminal=false refresh=true"
 else
     echo "--Update Daemon (out of date) | bash=\"$SELF\" param1=run param2=update terminal=false refresh=true"
