@@ -227,7 +227,8 @@ and Export Diagnostics only work with the default location.
 This repo needs only `devices/`, one folder per device that runs tunnels.
 `~/wg-tunnels` is also where [wireguard-tools](#shared-folder) keeps its
 files: `fleet/` holds the systems it manages, its
-[servers](#servers-wireguard-tools) and [pucks](#pucks-wireguard-tools).
+[servers](#servers-wireguard-tools), [pucks](#pucks-wireguard-tools) and
+[OpenWrt routers](#openwrt-routers-wireguard-tools).
 Without wireguard-tools there's no `fleet/`, and nothing here needs one. With
 it, this repo reads only each server's `login` and `carriers/`.
 
@@ -249,6 +250,8 @@ it, this repo reads only each server's `login` and `carriers/`.
         backups/   wireguard-tools' own (archives, private keys)
     pucks/
       puck1/       one puck's settings (tunnel-puck's own, below)
+    openwrt/
+      fruitsalad-tm/  one OpenWrt router's settings (wrt-ctl's own, below)
     device-list.json wireguard-tools' device numbers
 ```
 
@@ -285,6 +288,11 @@ folder shared with it.
 
 Only with wireguard-tools: see [Pucks](#pucks-wireguard-tools) under the
 folder shared with it.
+
+### OpenWrt routers
+
+Only with wireguard-tools: see [OpenWrt routers](#openwrt-routers-wireguard-tools)
+under the folder shared with it.
 
 ### Keys
 
@@ -930,12 +938,22 @@ A *puck* is a small computer, such as a Raspberry Pi, left on a friend's home
 network. Clients of one of your wireguard-tools servers can then exit from the
 friend's home IP, or reach that home's network. Pucks are part of
 wireguard-tools: its [tunnel-puck](https://github.com/cgmckeever/wireguard-tools/tree/main/tunnel-puck#readme)
-sets them up, and its `tpk-ctl.sh` keeps each puck's settings in
+sets them up, and its `tpk-ctl` keeps each puck's settings in
 `fleet/pucks/<puck>/`. This repo never reads them.
 
 The configs a puck's clients use come from the server, so wgt-ctl delivers
 them to `devices/<device>/config/` like any other (`bossk.puck1.iphone.conf`),
 and they're tunnels here like the rest.
+
+### OpenWrt routers (wireguard-tools)
+
+wireguard-tools' [wrt-ctl](https://github.com/cgmckeever/wireguard-tools/tree/main/openwrt#readme)
+sets up an OpenWrt router (a travel router, say) to send its LAN through one of
+its WireGuard configs at a time, with a kill switch. The router is a device here
+like any other: its tunnels are its folder's configs, `devices/<device>/config/`
+(wgt-ctl delivers them), which wrt-ctl reads and never writes. Its own settings
+are `fleet/openwrt/<device>/`; this repo never reads them. A `warped.*` config
+the sweep makes there isn't used on the router: it runs inside its carrier.
 
 ## Checking the store
 
