@@ -290,3 +290,71 @@ def test_diag_writes_its_file_for_you_alone(tmp_path):
     assert r.returncode == 0, r.stderr
     assert out.read_text() == "diag body\n"
     assert out.stat().st_mode & 0o777 == 0o600 and out.parent.stat().st_mode & 0o777 == 0o700
+
+
+WARP_CONF = ("[Interface]\nPrivateKey = d2FycGtleXdhcnBrZXl3YXJwa2V5d2FycGtleTAwMDA=\nAddress = 172.16.0.2/32\n"
+             "[Peer]\nPublicKey = bmV0d29ya3B1YmxpY2tleW5ldHdvcmtwdWJsaWNrZXk=\n"
+             "AllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 162.159.192.1:2408\n")
+
+
+def import_world(tmp_path):
+    """A repo-copy import under the test seams: the daemon's folders, WARP's config and an
+    export folder with a full tunnel (with hooks) and a split one."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "home.conf").write_text("[Interface]\nPrivateKey = aG9tZWtleWhvbWVrZXlob21la2V5aG9tZWtleTAwMDA=\n"
+                                   "Address = 10.9.8.5/32\nPostUp = touch /tmp/pwned\n[Peer]\n"
+                                   "PublicKey = c2VydmVycHVibGlja2V5c2VydmVycHVibGlja2V5MDA=\n"
+                                   "AllowedIPs = 0.0.0.0/0\nEndpoint = 198.51.100.7:51820\n")
+    (src / "lan.conf").write_text("[Interface]\nPrivateKey = bGFua2V5bGFua2V5bGFua2V5bGFua2V5bGFua2V5MDA=\n"
+                                  "Address = 10.0.0.9/32\n[Peer]\n"
+                                  "PublicKey = bGFucHVibGFucHVibGFucHVibGFucHViMDAwMDAwMDA=\n"
+                                  "AllowedIPs = 10.0.0.0/24\nEndpoint = 198.51.100.8:51820\n")
+    (tmp_path / "warp.conf").write_text(WARP_CONF)
+    etc = tmp_path / "etc"
+    env = dict(os.environ, WGT_TEST="1", WGT_ETC=str(etc), WGT_RUN=str(tmp_path / "run"),
+               WGT_WARP_SRC=str(tmp_path / "warp.conf"), WG_CONFIG_HOME=str(tmp_path / "store"))
+
+    def imp(*args, script=TUNNEL_SH):
+        return subprocess.run(["bash", script, "_import", str(src), *args], env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
+    return src, etc, imp
+
+
+def test_import_installs_the_daemons_copies_and_removes_what_left(tmp_path):
+    """L4 (review 1795904321): _import end to end, without root: dry changes nothing; then
+    each tunnel gets an interface's config, 0600, its hooks stripped; again, unchanged; a
+    tunnel gone from the folder is removed."""
+    src, etc, imp = import_world(tmp_path)
+    r = imp("dry")
+    assert r.returncode == 0, r.stderr
+    assert re.search(r"^home +full +wt0 +new$", r.stdout, re.M) and re.search(r"^lan +split +wt1 +new$", r.stdout, re.M)
+    assert not (etc / "conf").exists()
+    r = imp()
+    assert r.returncode == 0, r.stderr
+    wt0 = etc / "conf" / "wt0.conf"
+    assert wt0.stat().st_mode & 0o777 == 0o600 and "PostUp" not in wt0.read_text()
+    assert "198.51.100.7:51820" in wt0.read_text() and (etc / "conf" / "warp.conf").exists()
+    assert (etc / "tunnels.tsv").read_text().splitlines() == ["home\twt0\tfull\t198.51.100.7",
+                                                                "lan\twt1\tsplit\t198.51.100.8"]
+    assert re.search(r"^home +full +wt0 +unchanged$", imp().stdout, re.M)
+    (src / "lan.conf").unlink()
+    r = imp()
+    assert re.search(r"^lan +split +wt1 +removed$", r.stdout, re.M) and not (etc / "conf" / "wt1.conf").exists()
+
+
+def test_the_installed_copy_ignores_the_test_seams(tmp_path):
+    """L3 (review 1795904321): run as $INSTALLED, WGT_TEST and the rest are dropped, so a
+    root-only command still needs root, and the folders are the real ones. (A copy that
+    names itself $INSTALLED stands in for /usr/local/sbin/wg-tunnels.)"""
+    src, etc, imp = import_world(tmp_path)
+    fake = tmp_path / "sbin" / "wg-tunnels"
+    fake.parent.mkdir()
+    with open(TUNNEL_SH, encoding="utf-8") as f:
+        text = f.read()
+    fake.write_text(text.replace('INSTALLED="/usr/local/sbin/wg-tunnels"', f'INSTALLED="{fake}"', 1))
+    assert imp("dry").returncode == 0                       # the repo copy: the seams apply
+    r = imp("dry", script=str(fake))
+    if os.geteuid() != 0:
+        assert r.returncode == 1 and "needs root" in r.stderr, r.stderr
+    assert not etc.exists()

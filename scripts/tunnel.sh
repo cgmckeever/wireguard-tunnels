@@ -89,19 +89,26 @@ TUNNEL_PREFIX="warped."
 lower() { tr '[:upper:]' '[:lower:]' <<< "$1"; }
 is_warped() { case "$(lower "$1")" in "$TUNNEL_PREFIX"*) return 0 ;; esac; return 1; }
 
+# The WGT_* test seams (below) are for the repo copy, under test: the installed daemon, which
+# launchd and sudo run as root, never takes them from its environment (sudo -E, or a
+# launchd env, would otherwise hand it a PATH, folders and no root check of anyone's).
+if [ "$0" = "$INSTALLED" ] || [ "$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")" = "$INSTALLED" ]; then
+    unset WGT_TEST WGT_ETC WGT_RUN WGT_WG_RUN WGT_PATH WGT_WARP_SRC
+fi
+
 for PREFIX in /opt/homebrew /usr/local; do
     [ -x "$PREFIX/bin/wg-quick" ] && break
 done
 export PATH="${WGT_PATH:+$WGT_PATH:}$PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-# Root-owned. Testing without root: WGT_TEST=1 plus WGT_ETC, WGT_RUN,
-# WGT_WG_RUN and WGT_PATH (stand-ins for route, wg, wg-quick, netstat)
+# Root-owned. Testing without root (the repo copy only: see above): WGT_TEST=1 plus WGT_ETC,
+# WGT_RUN, WGT_WG_RUN, WGT_WARP_SRC and WGT_PATH (stand-ins for route, wg, wg-quick, netstat)
 ETC="${WGT_ETC:-$PREFIX/etc/wg-tunnels}"
 RUN="${WGT_RUN:-/var/run/wg-tunnels}"
 CONF="$ETC/conf"                       # <iface>.conf, 0600 (private keys)
 TSV="$ETC/tunnels.tsv"                 # name iface kind endpoint-ip
 STATE="$ETC/state"                     # desired (up <name> | down | pause <name> <until>), last-warped, last-other
-WARP_SRC="$PREFIX/etc/wireguard/warp.conf"  # written by install.sh
+WARP_SRC="${WGT_WARP_SRC:-$PREFIX/etc/wireguard/warp.conf}"  # written by install.sh
 WG_RUN="${WGT_WG_RUN:-/var/run/wireguard}"  # wg-quick's <iface>.name -> utunN
 
 WG_CONFIG_HOME="${WG_CONFIG_HOME:-$HOME/wg-tunnels}"  # the store shared with wireguard-tools
