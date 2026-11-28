@@ -26,7 +26,9 @@
 #
 # Running it again for the same holder and place regenerates that file. It
 # keeps its Nord server while that one is still among Nord's recommended ones
-# for the country and no other file uses it. Only files with a "# source: nord"
+# for the country and no other file uses it. A server's file keeps its jump code
+# (the jump's identity there) and a label edited by hand; a label as made is made
+# again. Only files with a "# source: nord"
 # line are ever regenerated; any other file of that name is left alone.
 #
 # One Nord server per file: Nord gives one WireGuard key per account, so every
@@ -141,9 +143,13 @@ dir="$base/$holder/config"; [ "$role" = carrier ] && dir="$base/$holder/carriers
 name="nord.$cc"
 filter="filters\[country_id\]=$cid"
 if [ -n "$want_city" ]; then
+    city_id=$(jq -r --arg c "$want_city" '[.cities[] | select(.name == $c) | .id][0]' <<< "$country")
     slug=$(tr '[:upper:]' '[:lower:]' <<< "$want_city" | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g')
+    # A name with no a-z or 0-9 at all (another script's letters) would leave "nord.<cc>.":
+    # the city's Nord id instead, which is as stable as its name.
+    [ -n "$slug" ] || slug="c$city_id"
     name+=".$slug"
-    filter="filters\[country_city_id\]=$(jq -r --arg c "$want_city" '[.cities[] | select(.name == $c) | .id][0]' <<< "$country")"
+    filter="filters\[country_city_id\]=$city_id"
 fi
 out="$dir/$name.conf"
 current=""
@@ -192,21 +198,38 @@ place="${city:+$city, }$cname"
 # 7. A server's jump code: nd-<cc>, or for a city its first three letters and
 # the country (hon-us), as wgt-ctl names jumps; 2-6 characters. One another
 # file on that server already has gets a digit instead of its third letter.
+# The code is the jump's identity on the server (px-<code>): a file that already has
+# one keeps it, and its label, whatever the other files hold now (a rerun refreshes
+# the Nord server, it doesn't rename the jump). Only a new file gets a code made.
+# valid_code: wireguard-tools' valid_exit_code (wgt/store.py), and not a reserved word.
+valid_code() {
+    [[ "$1" =~ ^[a-z][a-z0-9-]{0,4}[a-z0-9]$ ]] || return 1
+    case "$1" in host|warp|all) return 1 ;; esac
+}
 if [ "$kind" = server ]; then
     codes=" "
     for f in "$dir"/*.conf; do
         [ "$f" = "$out" ] && continue
         codes+="$(sed -n 's/^# jump: \([^ ]*\) .*/\1/p' "$f" | head -1) "
     done
-    if [ -n "$want_city" ]; then
-        letters=$(tr -cd 'a-z' <<< "$slug")
+    code="" label=""
+    if [ -f "$out" ]; then
+        code=$(sed -n 's/^# jump: \([^ ]*\) .*/\1/p' "$out" | head -1)
+        label=$(sed -n 's/^# jump: [^ ]* \(.*\)$/\1/p' "$out" | head -1)
+        valid_code "$code" || code="" label=""
+    fi
+    if [ -z "$code" ]; then
+        letters=$(tr '[:upper:]' '[:lower:]' <<< "$want_city" | tr -cd 'a-z')   # the city's own letters
+        # A city whose name has no a-z letters (a slug of other scripts) is named as the
+        # country's are: nd, nd2 ... (an empty base would make "-us", no code at all).
+        [ -n "$want_city" ] && [ -n "$letters" ] || letters=nd
         code="${letters:0:3}-$cc"
+        [ -n "$want_city" ] && [ "$letters" != nd ] || code="nd-$cc"
         for i in 2 3 4 5 6 7 8 9; do
             case "$codes" in *" $code "*) code="${letters:0:2}$i-$cc" ;; *) break ;; esac
         done
-    else
-        code="nd-$cc"
     fi
+    valid_code "$code" || die "jump code '$code' isn't one wgt-ctl takes (2-6 of a-z0-9 -, a letter first)"
     case "$codes" in *" $code "*) die "jump code $code is already used by another file in $dir" ;; esac
 fi
 
@@ -222,7 +245,12 @@ mkdir -p "$dir" && chmod 700 "$dir" || die "can't create $dir"
 tmp=$(mktemp "$dir/.nord.XXXXXX") || die "mktemp failed in $dir"
 trap 'rm -f "$tmp"' EXIT
 {
-    [ "$kind" = server ] && echo "# jump: $code $place (Nord $short)"
+    # The label: one as made ("<place> (Nord <server>)") is made again, for the place and
+    # server now; one edited by hand (not ending so) is kept as it is.
+    if [ "$kind" = server ]; then
+        case "$label" in ""|*" (Nord "*")") label="$place (Nord $short)" ;; esac
+        echo "# jump: $code $label"
+    fi
     echo "$source_line"
     echo "# nord: $host, $place"
     echo "[Interface]"

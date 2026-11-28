@@ -261,3 +261,93 @@ def test_an_absolute_store_is_taken_as_written(tmp_path, monkeypatch):
     assert store.root() == str(tmp_path / "s")
     monkeypatch.delenv("WG_CONFIG_HOME")
     assert store.root() == os.path.expanduser("~/wg-tunnels")
+
+
+NORD_COUNTRIES = [{"id": 228, "code": "US", "name": "United States",
+                   "cities": [{"id": 11, "name": "New York"}, {"id": 12, "name": "Newark"},
+                              {"id": 13, "name": "Москва"}]}]
+
+
+def nord_world(tmp_path):
+    """A store with one server wireguard-tools lists (bossk), a token, and a stand-in curl
+    for Nord's API: countries, one recommended server per city (its host from the
+    HOST_<city id> file, so a test can move it), and the account's key. The curl logs its
+    arguments, one call a line."""
+    import json
+    store = tmp_path / "store"
+    (store / "fleet" / "servers" / "bossk").mkdir(parents=True)
+    (store / "fleet" / "servers" / "bossk" / "login").write_text("root@h\n")
+    (store / "devices").mkdir()
+    (store / ".nord-token").write_text("tok-SECRET-123\n")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (tmp_path / "countries.json").write_text(json.dumps(NORD_COUNTRIES))
+    tech = {"identifier": "wireguard_udp",
+            "metadata": [{"name": "public_key", "value": "PUB@ID@" + "A" * 38 + "="}]}
+    rec = {"hostname": "@HOST@", "station": "192.0.2.@ID@",
+           "locations": [{"country": {"city": {"name": "C@ID@"}}}], "technologies": [tech]}
+    (tmp_path / "rec.json").write_text(json.dumps([rec]))
+    curl = bin_ / "curl"
+    curl.write_text(f"""#!/bin/bash
+echo "$*" >> {tmp_path}/curl.log
+url="${{@: -1}}"
+case "$url" in
+  */servers/countries) cat {tmp_path}/countries.json ;;
+  *servers/recommendations*)
+    id=$(sed -n 's/.*country_city_id[^=]*=\\([0-9]*\\).*/\\1/p' <<< "$url")
+    host=$(cat {tmp_path}/HOST_$id 2>/dev/null || echo us$id.nordvpn.com)
+    sed "s/@HOST@/$host/; s/@ID@/$id/g" {tmp_path}/rec.json ;;
+  */users/services/credentials) echo '{{"nordlynx_private_key":"cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="}}' ;;
+  *) exit 22 ;;
+esac
+""")
+    curl.chmod(0o755)
+    env = dict(os.environ, WG_CONFIG_HOME=str(store), PATH=f"{bin_}:{os.environ['PATH']}")
+
+    def nord(*args):
+        return subprocess.run(["bash", os.path.join(REPO, "scripts", "nord.sh"), *args], env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return store / "fleet" / "servers" / "bossk" / "carriers", nord
+
+
+def jump_line(path):
+    return next(line for line in path.read_text().splitlines() if line.startswith("# jump: "))
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="nord.sh needs jq")
+def test_nord_keeps_a_servers_jump_code_and_label_when_run_again(tmp_path):
+    """M2 (review 1795904321): the code is the jump's identity on the server (px-<code>).
+    A rerun refreshes the Nord server but keeps the file's code, even once the file that
+    made it take a digit is gone; a label edited by hand is kept, one as made is redone."""
+    carriers, nord = nord_world(tmp_path)
+    r = nord("server", "bossk", "us", "new york")
+    assert r.returncode == 0, r.stderr
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 0, r.stderr
+    newark = carriers / "nord.us.newark.conf"
+    assert jump_line(carriers / "nord.us.new-york.conf").startswith("# jump: new-us ")
+    assert jump_line(newark) == "# jump: ne2-us C12, United States (Nord us12)"
+
+    (carriers / "nord.us.new-york.conf").unlink()
+    (tmp_path / "HOST_12").write_text("us99.nordvpn.com")          # Nord moves Newark to another server
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 0, r.stderr
+    assert jump_line(newark) == "# jump: ne2-us C12, United States (Nord us99)"   # code kept, label redone
+
+    newark.write_text(newark.read_text().replace(jump_line(newark), "# jump: ne2-us My Newark"))
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 0, r.stderr
+    assert jump_line(newark) == "# jump: ne2-us My Newark"
+    log = (tmp_path / "curl.log").read_text()
+    assert "tok-SECRET-123" not in log and "--config" in log        # the token never on curl's command line
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="nord.sh needs jq")
+def test_nord_names_a_city_with_no_latin_letters_by_its_id(tmp_path):
+    """M2: a city name with no a-z gets a file named by its Nord id, and nd codes."""
+    carriers, nord = nord_world(tmp_path)
+    assert nord("server", "bossk", "us").returncode == 0
+    r = nord("server", "bossk", "us", "Москва")
+    assert r.returncode == 0, r.stderr
+    assert jump_line(carriers / "nord.us.conf").startswith("# jump: nd-us ")
+    assert jump_line(carriers / "nord.us.c13.conf").startswith("# jump: nd2-us ")
