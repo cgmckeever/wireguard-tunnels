@@ -399,3 +399,19 @@ def test_nord_refuses_a_private_key_that_isnt_wireguards(tmp_path, key):
     assert r.returncode == 1 and "isn't WireGuard's shape" in r.stderr, r.stderr
     assert not (carriers / "nord.us.newark.conf").exists()
     assert key.split("\n")[0] not in r.stderr and "6.6.6.6" not in r.stderr
+
+
+# wireguard-tools' tests/test_core.py test_exit_codes examples, plus its reserved words
+# (host, warp; all, which an existing jump keeps but a new one can't take: new_exit_code).
+@pytest.mark.parametrize("code,ok", [
+    ("par-fr", True), ("nyc", True), ("ab", True), ("a", False), ("par-fra", False),
+    ("par-", False), ("1ab", False), ("warp", False), ("Par", False), ("pa_r", False),
+    ("host", False), ("all", False), ("ne2-us", True),
+])
+def test_nord_jump_codes_are_the_ones_wgt_ctl_takes(code, ok):
+    """L4 (review 1795904321): nord.sh's valid_code is wireguard-tools' new_exit_code."""
+    with open(os.path.join(REPO, "scripts", "nord.sh"), encoding="utf-8") as f:
+        m = re.search(r"^valid_code\(\) \{\n.*?^\}$", f.read(), re.M | re.S)
+    assert m, "valid_code is gone from nord.sh"
+    r = subprocess.run(["bash", "-c", m.group(0) + '\nvalid_code "$1"', "-", code], capture_output=True)
+    assert (r.returncode == 0) is ok

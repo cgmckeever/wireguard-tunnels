@@ -213,7 +213,8 @@ place="${city:+$city, }$cname"
 # The code is the jump's identity on the server (px-<code>): a file that already has
 # one keeps it, and its label, whatever the other files hold now (a rerun refreshes
 # the Nord server, it doesn't rename the jump). Only a new file gets a code made.
-# valid_code: wireguard-tools' valid_exit_code (wgt/store.py), and not a reserved word.
+# valid_code: wireguard-tools' new_exit_code (wgt/store.py: valid_exit_code, and not all):
+# what a jump nord.sh writes may be called. Pinned to its examples in tests/test_shell.py.
 valid_code() {
     [[ "$1" =~ ^[a-z][a-z0-9-]{0,4}[a-z0-9]$ ]] || return 1
     case "$1" in host|warp|all) return 1 ;; esac
