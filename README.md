@@ -938,7 +938,7 @@ wireguard-tools' [Adding jumps from your machine](https://github.com/cgmckeever/
 A *puck* is a small computer (a Raspberry Pi) or an OpenWrt travel router, left
 on a friend's home network. Clients of one of your wireguard-tools servers can
 then exit from the friend's home IP, or reach that home's network. Pucks are part of
-wireguard-tools: its [tunnel-puck](https://github.com/cgmckeever/wireguard-tools/tree/main/tunnel-puck#readme)
+wireguard-tools: its [tunnel-puck](https://github.com/cgmckeever/wireguard-tools/tree/main/appliances/tunnel-puck#readme)
 sets them up, and its `tpk-ctl` keeps each puck's settings in
 `fleet/pucks/<puck>/`. This repo never reads them.
 
@@ -948,7 +948,7 @@ and they're tunnels here like the rest.
 
 ### OpenWrt routers (wireguard-tools)
 
-wireguard-tools' [wrt-ctl](https://github.com/cgmckeever/wireguard-tools/tree/main/openwrt#readme)
+wireguard-tools' [wrt-ctl](https://github.com/cgmckeever/wireguard-tools/tree/main/appliances/routers/openwrt#readme)
 sets up an OpenWrt router (a travel router, say) to send its LAN through one of
 its WireGuard configs at a time, with a kill switch. The router is a device here
 like any other: its tunnels are its folder's configs, `devices/<device>/config/`
