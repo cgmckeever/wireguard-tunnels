@@ -11,9 +11,12 @@
 #   tunnel.sh down          Everything down, back to the normal connection
 #   tunnel.sh [status]      Tunnels, what's up, handshakes, the exit
 #   tunnel.sh list          Number the warped and other tunnels
-#   tunnel.sh extract [zip] Replace config/ with the .conf files in the newest
+#   tunnel.sh extract [zip] [-y]
+#                           Replace config/ with the .conf files in the newest
 #                           zip in exports/ (or the one given): the zip is the
-#                           authority, configs not in it are removed. The zip is kept.
+#                           authority, configs not in it are taken out. What's
+#                           replaced or taken out is kept as <name>.conf.<time>.bak;
+#                           in a terminal it asks first (-y: don't ask). The zip is kept.
 #   tunnel.sh import [dir] [-y]
 #                           Sweep carriers/ into config/ (wgwarp-sweep.sh; not
 #                           with a dir), then install every .conf in config/
@@ -22,7 +25,7 @@
 #   tunnel.sh default [device]
 #                           Show or pick this Mac's device folder (asked the
 #                           first time a command needs it)
-#   tunnel.sh extract-import [zip]
+#   tunnel.sh extract-import [zip] [-y]
 #                           Both: extract, then import
 #   tunnel.sh update        Update the daemon from this copy, only if it differs
 #                           (every command that asks the daemon does this too)
@@ -1466,7 +1469,13 @@ tools_copy() {
 }
 
 cmd_extract() {
-    local zip="${1:-}" tmp f name n=0 rc dir exports configs
+    local zip="" yes="" a tmp f name n=0 rc dir exports configs zipnames plan="" changes="" answer stamp
+    for a in "$@"; do
+        case "$a" in
+            -y) yes=1 ;;
+            *) [ -z "$zip" ] || die "Usage: tunnel.sh extract [zip] [-y]"; zip="$a" ;;
+        esac
+    done
     dir=$(mac_dir) || exit 1
     exports="$dir/exports" configs="$dir/config"
     if [ -z "$zip" ]; then
@@ -1482,32 +1491,69 @@ cmd_extract() {
     unzip -oqj "$zip" '*.conf' -d "$tmp" 2>/dev/null; rc=$?   # -o: never ask
     # 11: nothing matched (said just below)
     [ "$rc" -eq 0 ] || [ "$rc" -eq 11 ] || { rm -rf "$tmp"; die "Can't unzip ${zip}"; }
-    for f in "$tmp"/*.conf; do [ -f "$f" ] && n=$((n + 1)); done
+    zipnames=" "
+    for f in "$tmp"/*.conf; do [ -f "$f" ] && n=$((n + 1)) && zipnames+="$(basename "$f") "; done
     [ "$n" -gt 0 ] || { rm -rf "$tmp"; die "No .conf files in ${zip}"; }
 
-    echo "Extracting ${zip} into ${configs}"
+    # The plan, nothing changed yet. A config that's replaced or removed may hold the only
+    # copy of its key: it's kept beside the rest as <name>.<stamp>.bak (wireguard-tools'
+    # naming), never deleted, and on a terminal this asks first (-y: don't ask).
     for f in "$tmp"/*.conf; do
         name=$(basename "$f")
-        if [ -f "$configs/$name" ] && tools_copy "$configs/$name"; then
-            echo "  ${name%.conf}: kept (wireguard-tools' copy)"; rm -f "$f"
-        elif [ ! -f "$configs/$name" ]; then echo "  ${name%.conf}: new"
-        elif cmp -s "$f" "$configs/$name"; then echo "  ${name%.conf}: unchanged"
-        else echo "  ${name%.conf}: updated"; fi
+        if [ -f "$configs/$name" ] && tools_copy "$configs/$name"; then plan+="kept $name"$'\n'
+        elif [ ! -f "$configs/$name" ]; then plan+="new $name"$'\n'
+        elif cmp -s "$f" "$configs/$name"; then plan+="unchanged $name"$'\n'
+        else plan+="updated $name"$'\n'; changes=1; fi
     done
     for f in "$configs"/*.conf; do
         [ -f "$f" ] || continue
         name=$(basename "$f")
-        [ -f "$tmp/$name" ] && continue
+        case "$zipnames" in *" $name "*) continue ;; esac
         tools_copy "$f" && continue
-        echo "  ${name%.conf}: removed (not in the zip)"
-        rm -f "$f"
+        plan+="removed $name"$'\n'; changes=1
     done
-    # Over the old ones: if this fails, the zip's configs are still in $tmp
-    if compgen -G "$tmp/*.conf" >/dev/null; then
-        chmod 600 "$tmp"/*.conf
-        mv -f "$tmp"/*.conf "$configs"/ || die "Can't move the configs into ${configs} (they're in ${tmp})"
+    echo "Extracting ${zip} into ${configs}"
+    while read -r a name; do
+        [ -n "$name" ] || continue
+        case "$a" in
+            kept)    echo "  ${name%.conf}: kept (wireguard-tools' copy)" ;;
+            updated) echo "  ${name%.conf}: updated (the old one kept as ${name}.<time>.bak)" ;;
+            removed) echo "  ${name%.conf}: removed, not in the zip (kept as ${name}.<time>.bak)" ;;
+            *)       echo "  ${name%.conf}: $a" ;;
+        esac
+    done <<< "$plan"
+    if [ -n "$changes" ] && [ -z "$yes" ] && [ -t 0 ]; then
+        read -rp "Go ahead? [y/N] " answer
+        [[ "$answer" =~ ^[Yy] ]] || { rm -rf "$tmp"; echo "Nothing extracted"; return 1; }
     fi
+
+    # New and updated first, removals last: each step a rename, so a run that stops
+    # part-way leaves every key somewhere (the zip's still in $tmp, an old one as .bak).
+    stamp=$(date +%Y%m%d-%H%M%S)
+    chmod 600 "$tmp"/*.conf
+    while read -r a name; do
+        case "$a" in
+            new) mv "$tmp/$name" "$configs/$name" || die "Can't move ${name} into ${configs} (it's in ${tmp})" ;;
+            updated)
+                # A second name for the old file first, then the new one renamed over it
+                ln "$configs/$name" "$(bak_name "$configs/$name" "$stamp")" \
+                    || die "Can't keep the old ${name}: nothing replaced (the zip's configs are in ${tmp})"
+                mv -f "$tmp/$name" "$configs/$name" || die "Can't move ${name} into ${configs} (it's in ${tmp})" ;;
+        esac
+    done <<< "$plan"
+    while read -r a name; do
+        [ "$a" = removed ] || continue
+        mv "$configs/$name" "$(bak_name "$configs/$name" "$stamp")" || die "Can't move ${name} aside"
+    done <<< "$plan"
     rm -rf "$tmp"
+}
+
+# bak_name <file> <stamp>: <file>.<stamp>.bak, or <file>.<stamp>.<n>.bak for the nth more in
+# that second (wireguard-tools' names for the copies it retires).
+bak_name() {
+    local b="$1.$2.bak" i=1
+    while [ -e "$b" ]; do b="$1.$2.$i.bak"; i=$((i + 1)); done
+    echo "$b"
 }
 
 # import [dir] [-y]: install every .conf in this Mac's config/ (or dir) for
@@ -1553,7 +1599,7 @@ cmd_import() {
     if [ -n "$WGT_TEST" ]; then "$0" _import "$src" "" "$previewed"; else root _import "$src" "" "$previewed"; fi
 }
 
-usage() { echo "Usage: tunnel.sh -h | up [n|name] | down | pause [min] | resume | status | list | extract [zip] | import [dir] [-y] | extract-import [zip] | default [device] | update | install | uninstall | rotate-warp | diag [file] | log | breakglass"; }
+usage() { echo "Usage: tunnel.sh -h | up [n|name] | down | pause [min] | resume | status | list | extract [zip] [-y] | import [dir] [-y] | extract-import [zip] [-y] | default [device] | update | install | uninstall | rotate-warp | diag [file] | log | breakglass"; }
 list_all() {
     echo "warped:"; load_tunnels warped; list warped; echo
     echo "other:"; load_tunnels other; list other; echo
@@ -1570,9 +1616,9 @@ case "${1:-}" in
     diag)      cmd_diag "$2" ;;
     status)    check_installed; status ;;
     list)      list_all ;;
-    extract)   cmd_extract "$2" ;;
+    extract)   shift; cmd_extract "$@" ;;
     import)    shift; cmd_import "$@" ;;
-    extract-import) cmd_extract "$2" && cmd_import ;;
+    extract-import) shift; cmd_extract "$@" && { case " $* " in *" -y "*) cmd_import -y ;; *) cmd_import ;; esac; } ;;
     rotate-warp) cmd_rotate_warp ;;
     default)   cmd_default "$2" ;;
     update)    cmd_update ;;

@@ -440,8 +440,8 @@ Lost the network, or also using the WireGuard app? See
 | `status` (default) | Tunnels, what's up, handshakes, the kill switch, the exit IP |
 | `list` | Number the warped and other tunnels |
 | `import [dir] [-y]` | Run the [sweep](#warped-tunnels) (`<mac>/carriers/` into warped tunnels in `config/`, and `warp.<mac>.conf`), then install every `.conf` in `<mac>/config/` for the daemon, and sort each into its [kind](#tunnel-kinds). Given a `dir`, installs the `.conf` files there instead, with no sweep. Tunnels no longer there are removed, unless up or wanted (paused, or a failed `up`). Shows what it would do (new, updated, unchanged, removed, and the WARP config) and asks; `-y`, or no terminal, skips the question |
-| `extract [zip]` | For tunnels kept in the WireGuard app: replace `<mac>/config/` with the `.conf` files in the newest zip from its *Export Tunnels to Zip…* in `<mac>/exports/` (or the one given). Configs not in the zip are removed, `nord.sh`'s included; only wireguard-tools' are kept ([Shared folder](#shared-folder)). Warped ones and `warp.<mac>.conf` come back on the next `import`. The zip is kept |
-| `extract-import [zip]` | `extract`, then `import` |
+| `extract [zip] [-y]` | For tunnels kept in the WireGuard app: replace `<mac>/config/` with the `.conf` files in the newest zip from its *Export Tunnels to Zip…* in `<mac>/exports/` (or the one given). It says what it will do first, and in a terminal asks before replacing or removing anything (`-y`: don't ask). Configs not in the zip are taken out, `nord.sh`'s included; only wireguard-tools' are kept ([Shared folder](#shared-folder)). Nothing is deleted: a replaced or removed config is kept beside the rest as `<name>.conf.<time>.bak` (its key may be its only copy); delete those once you're sure. Warped ones and `warp.<mac>.conf` come back on the next `import`. The zip is kept |
+| `extract-import [zip] [-y]` | `extract`, then `import` (`-y` for both) |
 | `default [device]` | Show or change this Mac's device, saved in `~/wg-tunnels/devices/.default`. `extract`, `import` and `rotate-warp` use it. Changing it doesn't touch the daemon; run `import` after |
 | `rotate-warp` | New WARP keys: registers a new WARP account (through `install.sh`), imports it, and reconnects a warped tunnel or `warp.<mac>` that's up. The old account's files are deleted once that works (Cloudflare isn't told), or put back if registering fails. This Mac only: sing-box devices keep their own accounts |
 | `diag [file]` | Write one file with what's needed to debug: the daemon's status, configs, `wg show`, interfaces, routes, DNS and the last 300 log lines. Private and preshared keys are removed; server IPs and networks aren't, so read it before you share it. Default `~/wg-tunnels/diag/diag-<time>.txt` |
@@ -871,8 +871,9 @@ nord.sh server dengar us "new york"       # fleet/servers/dengar/carriers/nord.u
   again regenerates that file, keeping its Nord server while Nord still
   recommends it and no other Nord file uses it. A device can have both a carrier and a config for one place.
   Only files with a `# source: nord` line are regenerated; another file of the
-  same name is left alone. `tunnel.sh extract` removes Nord configs from
-  `config/` (they aren't in the WireGuard app's zip): run `nord.sh` again.
+  same name is left alone. `tunnel.sh extract` takes Nord configs out of
+  `config/` (they aren't in the WireGuard app's zip; each is kept as a `.bak`): run
+  `nord.sh` again.
 - **One Nord server per file.** Nord gives one key per account, so every Nord
   config shares it (the exception to [Keys](#keys); `build` doesn't count it
   as shared). On two Nord servers at once that works; twice on one server,

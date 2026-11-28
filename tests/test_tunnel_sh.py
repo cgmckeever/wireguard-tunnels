@@ -194,3 +194,63 @@ def test_kind_of_full_as_wgtun_judges_it(tmp_path, allowed):
     defs = f"TUNNEL_PREFIX={store.WARPED}\n" + functions("lower", "is_warped", "conf_vals", "list_of", "kind_of")
     sh = bash(defs, 'kind_of t "$1"', str(path)).stdout.strip()
     assert (sh == "full") == Conf.read(str(path)).is_full()
+
+
+def extract_world(tmp_path):
+    """This Mac's device (mac1) with config/: a.conf (the zip has a newer one), b.conf (not
+    in the zip), wireguard-tools' t.conf (not in the zip either: it's kept); and an export
+    zip with a.conf and a new c.conf."""
+    import zipfile
+    store_ = tmp_path / "store"
+    dev = store_ / "devices" / "mac1"
+    cfg = dev / "config"
+    cfg.mkdir(parents=True)
+    (store_ / "devices" / ".default").write_text("mac1\n")
+    (cfg / "a.conf").write_text("[Interface]\nPrivateKey = OLD-A\n")
+    (cfg / "b.conf").write_text("[Interface]\nPrivateKey = ONLY-B\n")
+    (cfg / "t.conf").write_text(f"{TOOLS_LINE}\n[Interface]\n")
+    (dev / "exports").mkdir()
+    zp = dev / "exports" / "export.zip"
+    with zipfile.ZipFile(zp, "w") as z:
+        z.writestr("a.conf", "[Interface]\nPrivateKey = NEW-A\n")
+        z.writestr("c.conf", "[Interface]\nPrivateKey = NEW-C\n")
+    env = dict(os.environ, WG_CONFIG_HOME=str(store_))
+    return cfg, zp, env
+
+
+def baks(cfg, name):
+    return sorted(p.name for p in cfg.iterdir() if p.name.startswith(name + ".") and p.name.endswith(".bak"))
+
+
+def test_extract_retires_what_it_replaces_or_removes_to_bak(tmp_path):
+    """M4 (review 1795904321): nothing is deleted. The old a.conf and b.conf (perhaps the only
+    copy of its key) are kept as <name>.<stamp>.bak; wireguard-tools' copy stays; c arrives."""
+    cfg, zp, env = extract_world(tmp_path)
+    r = subprocess.run(["bash", TUNNEL_SH, "extract", str(zp), "-y"], env=env, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert (cfg / "a.conf").read_text() == "[Interface]\nPrivateKey = NEW-A\n"
+    assert (cfg / "c.conf").read_text() == "[Interface]\nPrivateKey = NEW-C\n"
+    assert not (cfg / "b.conf").exists() and (cfg / "t.conf").exists()
+    (a_bak,), (b_bak,) = baks(cfg, "a.conf"), baks(cfg, "b.conf")
+    assert re.fullmatch(r"a\.conf\.\d{8}-\d{6}\.bak", a_bak)
+    assert (cfg / a_bak).read_text().endswith("OLD-A\n") and (cfg / b_bak).read_text().endswith("ONLY-B\n")
+    assert "b: removed, not in the zip (kept as b.conf.<time>.bak)" in r.stdout and "  t:" not in r.stdout
+    assert all((cfg / n).stat().st_mode & 0o777 == 0o600 for n in ("a.conf", "c.conf"))   # what it wrote
+    assert not list(cfg.parent.glob(".extract.*"))
+
+
+def test_extract_on_a_terminal_asks_and_a_no_changes_nothing(tmp_path):
+    import pty
+    cfg, zp, env = extract_world(tmp_path)
+    before = {p.name: p.read_text() for p in cfg.iterdir()}
+    leader, follower = pty.openpty()
+    p = subprocess.Popen(["bash", TUNNEL_SH, "extract", str(zp)], env=env, stdin=follower,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    os.close(follower)
+    os.write(leader, b"n\n")
+    out, err = p.communicate(timeout=20)
+    os.close(leader)
+    assert p.returncode == 1 and "Nothing extracted" in out, (out, err)
+    assert {q.name: q.read_text() for q in cfg.iterdir()} == before
+    assert not list(cfg.parent.glob(".extract.*"))
