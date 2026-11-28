@@ -125,6 +125,10 @@ sudo() {
 
 die() { echo "$*" >&2; exit 1; }
 
+# An absolute store only (wgtun/store.py's root(), and wireguard-tools'): a relative one, or
+# a "~" the shell didn't expand, would put keys under wherever this runs.
+case "$WG_CONFIG_HOME" in /*) ;; *) die "tunnel.sh: WG_CONFIG_HOME must be an absolute path, not '$WG_CONFIG_HOME'" ;; esac
+
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 
 need_root() {
@@ -972,6 +976,7 @@ EOF
 tunnel_dns() {
     local f store
     store="${1:-$(eval echo "~${SUDO_USER:-root}")/wg-tunnels}"
+    case "$store" in /*) ;; *) store="$(eval echo "~${SUDO_USER:-root}")/wg-tunnels" ;; esac   # absolute only
     for f in "$WARP_SRC" "$CONF"/*.conf "$store"/devices/*/{warp,config,carriers}/*.conf; do
         [ -f "$f" ] || continue
         list_of "$f" DNS

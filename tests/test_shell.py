@@ -235,3 +235,29 @@ def test_nord_offers_only_the_servers_wireguard_tools_lists(tmp_path):
     (servers / "listed" / "login").unlink()
     r = nord("server", "listed", "us")
     assert r.returncode != 0 and "wireguard-tools lists" in r.stderr
+
+
+# The same examples as wireguard-tools' tests/test_tunnels_store.py pins for its home.root().
+@pytest.mark.parametrize("home", ["~/elsewhere", "wg-tunnels", "./x"])
+def test_a_store_that_isnt_absolute_is_refused_everywhere(tmp_path, monkeypatch, home):
+    """M3 (review 1795904321): WG_CONFIG_HOME as written, absolute only, in store.root(),
+    _lib.sh (qr.sh, nord.sh, install.sh) and tunnel.sh, as wireguard-tools' home.root()
+    refuses it: the same examples there."""
+    from wgtun import store
+    monkeypatch.setenv("WG_CONFIG_HOME", home)
+    with pytest.raises(store.Error, match="must be an absolute path"):
+        store.root()
+    env = dict(os.environ, WG_CONFIG_HOME=home)
+    for script in ("scripts/qr.sh", "scripts/tunnel.sh"):
+        r = subprocess.run(["bash", os.path.join(REPO, script), "help"], env=env, cwd=tmp_path,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        assert r.returncode == 1 and "must be an absolute path" in r.stderr, (script, r.stderr)
+    assert not list(tmp_path.iterdir())          # nothing made under the cwd
+
+
+def test_an_absolute_store_is_taken_as_written(tmp_path, monkeypatch):
+    from wgtun import store
+    monkeypatch.setenv("WG_CONFIG_HOME", str(tmp_path / "s"))
+    assert store.root() == str(tmp_path / "s")
+    monkeypatch.delenv("WG_CONFIG_HOME")
+    assert store.root() == os.path.expanduser("~/wg-tunnels")

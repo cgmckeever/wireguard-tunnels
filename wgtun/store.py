@@ -47,7 +47,14 @@ def run_main(prog: str, body: Callable[[], Optional[int]]) -> int:
 # --- where things are ---
 
 def root() -> str:
-    return os.environ.get("WG_CONFIG_HOME") or os.path.expanduser("~/wg-tunnels")
+    """$WG_CONFIG_HOME as written (no ~ expansion, as wireguard-tools reads it), else
+    ~/wg-tunnels. An absolute path only, as wireguard-tools' home.root(): a relative one
+    (or a "~" the shell didn't expand) would put configs, private keys and all, under
+    wherever a script runs, and the two repos could each use a different store."""
+    path = os.environ.get("WG_CONFIG_HOME") or os.path.expanduser("~/wg-tunnels")
+    if not os.path.isabs(path):
+        raise Error(f"WG_CONFIG_HOME must be an absolute path, not '{path}'")
+    return path
 
 
 def devices_dir() -> str:

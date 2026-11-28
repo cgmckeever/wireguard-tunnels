@@ -8,6 +8,10 @@
 PROG=$(basename "$SELF")                        # nord.sh, qr.sh: through a link too
 HERE=$(dirname "$SELF")                         # the sourcing script's folder
 WG_CONFIG_HOME="${WG_CONFIG_HOME:-$HOME/wg-tunnels}"    # the store shared with wireguard-tools
+# An absolute store only (wgtun/store.py's root(), and wireguard-tools'): a relative one, or
+# a "~" the shell didn't expand, would put keys under wherever the script runs. Before
+# anything below reads it.
+case "$WG_CONFIG_HOME" in /*) ;; *) echo "$PROG: WG_CONFIG_HOME must be an absolute path, not '$WG_CONFIG_HOME'" >&2; exit 1 ;; esac
 DEVICES="$WG_CONFIG_HOME/devices"
 DEFAULT_FILE="$DEVICES/.default"                # this Mac's device (tunnel.sh default)
 MAC=$(cat "$DEFAULT_FILE" 2>/dev/null)
