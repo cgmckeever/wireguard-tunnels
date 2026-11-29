@@ -2,17 +2,26 @@
 
 *Cloudflare exit IPs, tunneled through your WireGuard region*
 
+**wireguard-tunnels** gives your devices a Cloudflare exit IP in a region you choose: it runs
+Cloudflare WARP *inside* an ordinary WireGuard tunnel to a server you pick, so sites see an everyday
+Cloudflare address near that server, not a VPN's range and not your location. It's driven from a
+**Mac** (macOS 12.3 or later, with Homebrew): the Mac's own traffic through a root daemon with a kill
+switch, and phones, tablets and Apple TV through the [sing-box](https://sing-box.sagernet.org) app.
+You bring the WireGuard configs: a VPN provider's, or your own servers'.
+
+**Which repo first:** start here if you want these exits on your own devices. If you run your own
+WireGuard servers and want them to issue the configs (and exit through WARP themselves), that's the
+companion, [wireguard-tools](https://github.com/cgmckeever/wireguard-tools), optional here.
+
 ## Contents
 
-- [Overview](#overview): [terms](#terms), [two ways to run it](#two-ways-to-run-it)
-- [Quick start](#quick-start): [install.sh](#installsh), [conventions](#conventions)
-- [Your folders](#your-folders): [devices](#devices), [servers](#servers), [keys](#keys)
-- [Warped tunnels](#warped-tunnels) and the sweep: [extras](#extras), [small carrier MTU](#small-carrier-mtu), [WARP endpoint](#warp-endpoint)
-- [Local Mac Tunnels](#local-mac-tunnels): [Mac quick start](#mac-quick-start), [`tunnel.sh`](#tunnelsh) ([tunnel kinds](#tunnel-kinds)), [warped tunnels on this Mac](#warped-tunnels-on-this-mac), [WARP alone behind a router](#warp-alone-behind-a-router), [the menu bar lock](#menu-bar-optional), [how it works](#how-it-works), [uninstall](#uninstall)
-- [Sing-Box Device Tunnels](#sing-box-device-tunnels): [sing-box quick start](#sing-box-quick-start), [which profile](#which-profile-to-import), [getting it to the device](#getting-a-profile-to-the-device), [updating](#updating-a-device), [what build accepts](#what-build-accepts-and-writes), [`singbox.sh`](#singboxsh), [sing-box on this Mac](#sing-box-on-this-mac), [removing a device](#removing-a-device)
-- [QR codes](#a-tunnel-as-a-qr-code), [NordVPN](#nordvpn), [the folder shared with wireguard-tools](#shared-folder), [checking the store](#checking-the-store)
-- [Troubleshooting](TROUBLESHOOTING.md)
-- [Developing](#developing)
+- [Overview](#overview): why WARP inside WireGuard, [terms](#terms), [two ways to run it](#two-ways-to-run-it)
+- [Quick start](#quick-start): [install.sh](#installsh), [conventions](#conventions), [your folders](#your-folders), [warped tunnels](#warped-tunnels)
+- **This Mac:** [Local Mac Tunnels](#local-mac-tunnels): [Mac quick start](#mac-quick-start), [`tunnel.sh`](#tunnelsh), [uninstall](#uninstall)
+- **Phones and Apple TV:** [Sing-Box Device Tunnels](#sing-box-device-tunnels): [sing-box quick start](#sing-box-quick-start), [which profile](#which-profile-to-import), [getting it to the device](#getting-a-profile-to-the-device)
+- [A tunnel as a QR code](#a-tunnel-as-a-qr-code), [with wireguard-tools](#shared-folder), [checking the store](#checking-the-store)
+- [Reference](#reference): [menu bar lock](#menu-bar-optional), [how Local Mac Tunnels work](#how-it-works), [what build writes](#what-build-accepts-and-writes), [small carrier MTU](#small-carrier-mtu), [WARP endpoint](#warp-endpoint), [NordVPN configs](#nordvpn)
+- [Troubleshooting](TROUBLESHOOTING.md) · [Developing](#developing)
 
 ## Overview
 
@@ -60,12 +69,12 @@ repo (not the Homebrew package of the same name, which `install.sh` installs
 for `wg` and `wg-quick`). It's optional: everything here works without it. If
 you use it, the two share one folder: its client configs land with your
 devices' configs, and this repo can set up its servers' exits
-([Servers](#servers)).
+([Servers](#servers-wireguard-tools)).
 
 ### Terms
 
 - **Carrier:** an ordinary WireGuard config, from a VPN provider or your own
-  server, that WARP rides inside.
+  server, that WARP rides inside. (wireguard-tools calls a server's carrier a *jump*.)
 - **Warped tunnel:** a carrier with WARP inside it, `warped.<name>.<device>`.
   The *sweep* writes it from the carrier ([Warped tunnels](#warped-tunnels)).
 - **Plain tunnel:** any other WireGuard config, used as it is.
@@ -108,12 +117,12 @@ On your Mac (macOS 12.3 or later, and [Homebrew](https://brew.sh)):
 
 1. **Get the scripts.**
    ```sh
-   git clone https://github.com/cgmckeever/wireguard-tunnels.git ~/Documents/code/wireguard-tunnels
+   git clone https://github.com/cgmckeever/wireguard-tunnels.git ~/wireguard-tunnels
    ```
-   It can live anywhere; this README uses `~/Documents/code/wireguard-tunnels`.
+   It can live anywhere; this README uses `~/wireguard-tunnels`.
 2. **Install.** Run it as yourself, not with `sudo`:
    ```sh
-   cd ~/Documents/code/wireguard-tunnels
+   cd ~/wireguard-tunnels
    ./install.sh
    ```
    It asks which:
@@ -182,17 +191,17 @@ choice 2.
   covers it, e.g. in `~/.zshrc`:
 
   ```sh
-  alias wgtun=~/Documents/code/wireguard-tunnels/scripts/wgtun.sh
+  alias wgtun=~/wireguard-tunnels/scripts/wgtun.sh
   ```
 
   Or alias each script directly:
 
   ```sh
-  alias tunnel=~/Documents/code/wireguard-tunnels/scripts/tunnel.sh
-  alias singbox=~/Documents/code/wireguard-tunnels/scripts/singbox.sh
-  alias nord=~/Documents/code/wireguard-tunnels/scripts/nord.sh
-  alias qr=~/Documents/code/wireguard-tunnels/scripts/qr.sh
-  alias check=~/Documents/code/wireguard-tunnels/scripts/check.sh
+  alias tunnel=~/wireguard-tunnels/scripts/tunnel.sh
+  alias singbox=~/wireguard-tunnels/scripts/singbox.sh
+  alias nord=~/wireguard-tunnels/scripts/nord.sh
+  alias qr=~/wireguard-tunnels/scripts/qr.sh
+  alias check=~/wireguard-tunnels/scripts/check.sh
   ```
 
   From here on this README writes just the script name (`tunnel.sh`,
@@ -280,20 +289,8 @@ the sweep has nothing to do, `import` and `build` use the configs as they are
 adds `carriers/`, `warp/` and `config/warp.<device>.conf`, leaving the configs
 already there alone.
 
-### Servers
-
-Only with wireguard-tools: see [Servers](#servers-wireguard-tools) under the
-folder shared with it.
-
-### Pucks
-
-Only with wireguard-tools: see [Pucks](#pucks-wireguard-tools) under the
-folder shared with it.
-
-### OpenWrt routers
-
-Only with wireguard-tools: see [OpenWrt routers](#openwrt-routers-wireguard-tools)
-under the folder shared with it.
+**With wireguard-tools,** `fleet/` holds its servers, pucks and routers: see
+[the folder shared with it](#shared-folder).
 
 ### Keys
 
@@ -369,36 +366,6 @@ time. A `#` after the addresses starts a
 comment. Entries wider than a /8 (/16 for IPv6) would take traffic away from
 WARP, so they're ignored and reported, as is anything that isn't an address
 (a hostname, a typo).
-
-### Small carrier MTU
-
-WARP's packets grow by up to 80 bytes inside the carrier. A carrier with an
-MTU under 1360 (a server set to 1280, say) can't fit WARP's 1280: ping works
-and nothing else does. Both setups handle it: WARP runs at the carrier's MTU
-minus 80 (1200 inside a 1280 carrier). The sweep's report flags these
-carriers. With WARP below 1280 (a carrier under 1360) there's no IPv6 inside
-WARP and QUIC falls back to TCP; pages still load.
-
-### WARP endpoint
-
-WARP connects to `162.159.192.1:2408` unless `~/wg-tunnels/.warp-endpoint`
-says otherwise: one line, IPv4 `address:port`, for every device. The sweep
-writes it into each warped tunnel, so a device's warped tunnels and its WARP
-side must agree. To change it, edit the file, then redo each setup: on this
-Mac, re-run `install.sh` (it rewrites the WARP config) and
-[import](#tunnelsh); for each sing-box device, [build](#singboxsh). Until
-then, this Mac skips warped tunnels whose endpoint doesn't match its WARP
-config.
-
-One device can have its own: `~/wg-tunnels/devices/<device>/.warp-endpoint`,
-same format, read before the shared file by the sweep, `singbox.sh build` and
-`install.sh` (for this Mac's WARP config).
-Give a device its own when its WARP would catch other devices' WARP. Say a
-router runs its own `warp.<router>.conf` on `162.159.192.1`. It keeps a route
-to that address out its WAN, so the WARP packets of a Mac behind it, on the
-same address, skip the router's tunnel and are dropped. Give the router
-another Cloudflare address (`162.159.192.5:2408`, say) and leave everyone else
-on the shared one (see also [WARP alone behind a router](#warp-alone-behind-a-router)).
 
 ## Local Mac Tunnels
 
@@ -507,107 +474,6 @@ inside WARP.
 If the router runs WARP itself, give it its own
 [WARP endpoint](#warp-endpoint). sing-box's `warp.<device>` isn't measured: it
 runs at the profile's MTU.
-
-### Menu bar (optional)
-
-The full install offers it (or `install.sh --swiftbar` adds it later): a
-lock icon in the menu bar, through
-[SwiftBar](https://github.com/swiftbar/SwiftBar), showing whether you're
-protected. Each state has its own icon, and it comes from the daemon's
-status, so the lock is green only once the daemon has seen a handshake:
-
-| Icon | State |
-|------|-------|
-| green lock | Up: the exit has a recent handshake (or a tunnel in the WireGuard app is connected) |
-| yellow turning lock | Connecting, or reconnecting an exit that's gone silent |
-| orange lock with `!` | Blocked: a tunnel is wanted but not up, and the kill switch is holding traffic. The menu says why |
-| red open lock | Failed: a split tunnel isn't up (no kill switch, so traffic goes out normally) |
-| blue pause | Paused: no tunnel and no kill switch until the time shown |
-| grey open lock | No VPN |
-| red triangle | The daemon isn't answering |
-
-While a tunnel is up the menu shows its uptime, the exit and real IPs with
-their city (from [ipinfo.io](https://ipinfo.io)), handshakes, the kill
-switch and Tx/Rx, and two checks:
-
-- **WARP**: Cloudflare's own answer for the exit (`cdn-cgi/trace`): on, and
-  the data center. A warped tunnel that isn't exiting through WARP is shown
-  in red.
-- **DNS**: the system's resolver and whether its packets go out through the
-  tunnel's exit; red when they leave outside it, orange when the kill switch
-  blocks them.
-
-Both are checked again after every reconnect. The menu has:
-
-- **Status**, **Reconnect**, **Disconnect** and **Breakglass**.
-- **Pause Protection** for 5 minutes, 15 minutes or 1 hour, while the kill
-  switch is on (`tunnel.sh pause`), and **Resume Now** while paused.
-- Every imported tunnel, to switch to.
-- **More**: status in Terminal, the log, Export Diagnostics (`tunnel.sh diag`;
-  shows the file in Finder), Rotate WARP Keys, and Update Daemon
-  (`tunnel.sh update`; it says "out of date" when the repo's `tunnel.sh`
-  differs from the daemon's copy).
-
-Actions outside Terminal run in the background, ask for your password in a
-dialog when they need `sudo` (`scripts/askpass.sh`), and report the result as
-a notification.
-
-What it installs:
-
-- SwiftBar, if `/Applications/SwiftBar.app` is missing.
-- Its plugin folder, if none is set: `~/.config/swiftbar`.
-- The plugin: a symlink to `scripts/swiftbar/tunnel-status.5s.sh`, so a
-  `git pull` updates it.
-- `~/Library/LaunchAgents/com.local.swiftbar.plist`, which starts SwiftBar at
-  login and again if it crashes or is killed. Skipped when another LaunchAgent
-  already runs SwiftBar. If SwiftBar is also a Login Item, remove it there, or
-  two copies run.
-
-### How it works
-
-What the daemon does, for debugging or curiosity.
-
-`tunnel.sh` is both the command and, installed as `/Library/PrivilegedHelperTools/wg-tunnels`,
-the root daemon. `import` copies each config to
-`/var/db/wg-tunnels` (root-owned, interfaces named `wtN`) and
-resolves endpoint hostnames there, since DNS can be cut off while switching.
-`up` and `down` record what's wanted and wake the daemon, which does the work
-and reports progress back to the waiting command. The WARP side of a warped
-tunnel is `$(brew --prefix)/etc/wireguard/warp.conf`; the daemon starts it
-inside the carrier (don't bring it up on its own).
-
-Routing while a full or warped tunnel is up (macOS uses the most specific
-route):
-
-| Route | Goes to |
-|-------|---------|
-| tunnel server `/32` | the physical gateway (re-pinned when the gateway changes) |
-| WARP endpoint `/32` | the carrier (warped: the carrier carries only WARP) |
-| WARP endpoint `/31` | reject (carrier gone: WARP can't escape around it) |
-| `0/2 64/2 128/2 192/2` (and the IPv6 `/2`s) | the exit: WARP, or the tunnel |
-| `0/1 128/1`, `::/1 8000::/1` | reject: the **kill switch**, nothing leaves outside a tunnel |
-| LAN, default | unchanged |
-
-The daemon brings back the last `up` after a reboot and checks every 30s. It
-re-pins the server when the gateway changes or the pinned route is gone. When
-the exit (WARP, or the tunnel itself if it has a `PersistentKeepalive`) stops
-handshaking, it gives it a new source port, then restarts it. It also restarts
-anything that died. Every 5s it looks for a network change (Wi-Fi rejoined, a
-new gateway) and runs those checks at once, so a tunnel recovers in seconds.
-
-| Path | What |
-|------|------|
-| `$(brew --prefix)/etc/wireguard/warp.conf` | WARP for `wg-quick`, written by `install.sh` |
-| `/var/db/wg-tunnels/` | The daemon's copies: `conf/`, `tunnels.tsv`, `state/` |
-| `/Library/PrivilegedHelperTools/wg-tunnels` | The daemon (a copy of `tunnel.sh`) |
-
-The daemon and its copies sit where only root can write, folders included: it runs as root,
-so a file another process of yours could replace would run as root. (Not `/usr/local`:
-Homebrew makes `/usr/local/sbin` and `/usr/local/etc` yours.) `wg` and `wg-quick` are still
-Homebrew's, in a folder of yours: see [CLAUDE.md](CLAUDE.md).
-| `/Library/LaunchDaemons/com.local.wg-tunnels.plist` | Its LaunchDaemon |
-| `/var/run/wg-tunnels/status` | Live state, read by `status` and the menu bar |
-| `/var/log/wg-tunnels.log` | The daemon's log |
 
 ### Uninstall
 
@@ -752,53 +618,6 @@ for these.
 A carrier removed from `carriers/` drops out of the profiles on the next
 build, but its `warped.<carrier>.<device>.conf` stays in `config/` until you delete it.
 
-### What build accepts and writes
-
-**Configs.** Plain configs should be full tunnels (`AllowedIPs` with
-`0.0.0.0/0`). A profile sends all of the device's traffic to the tunnel in
-use, so a split config (a home LAN only, say) leaves the device with nothing
-past its own networks, not even DNS; `build` warns about one. `build` skips,
-and reports, a config it can't use: it needs `[Interface]`, one `[Peer]`, a
-`PrivateKey`, `PublicKey`, `Address`, an `Endpoint` as `host:port`, and an
-`MTU` from 576 to 65535 if one is set.
-
-**Warped tunnels.** `build` runs the [sweep](#warped-tunnels) on the device's
-`carriers/` first. It skips a `warped.*` file whose carrier is missing from
-`carriers/` or broken, so orphans drop out of the profiles. A device with no
-`warp/` (only configs from wireguard-tools, say) gets its plain tunnels only.
-
-**Keys.** `build` stops on a key shared with another device, and names the
-files (never the key); see [Keys](#keys). A key used twice on one device (a
-carrier copied from a config in `config/`, say) only gets a note: a device
-runs one tunnel at a time.
-
-**Names.** These tunnel names are reserved: `tunnel`, `warp.<device>`,
-`<device>` (the composite), `<group>.list.<device>` and `carrier.<carrier>`.
-
-**Profiles.**
-
-- A `warped.<carrier>` is WARP detoured through that carrier, at 1280, or the
-  carrier's MTU minus 80 when that's smaller
-  ([Small carrier MTU](#small-carrier-mtu)). `warp.<device>` is the same WARP endpoint
-  with no carrier, at 1280. Any other config is an endpoint as it stands.
-- DNS goes to 1.1.1.1 through the tunnel in use, whatever a config's own
-  `DNS` line says.
-- `strict_route` keeps traffic in the VPN. sing-box has no kill switch; this
-  is the closest it gets.
-- The tun uses the `system` stack (the OS's own network stack, not gVisor).
-- A server given by hostname is looked up on the device's own network, since
-  through the tunnel it would need that tunnel up first.
-- A carrier's [extras](#extras) get a rule sending them to the carrier, since
-  `AllowedIPs` doesn't route in sing-box. In the composite and the groups
-  the rule applies whichever tunnel is picked; if two carriers list the same
-  network, the first keeps it and `build` warns (it only spots identical entries, not
-  overlapping ones).
-
-**The folder.** `build` owns `sing-box/`: a `.json` there that it didn't
-write is removed. When `sing-box` is installed on the Mac, `build` checks
-every profile with `sing-box check` before replacing any: if one fails, none
-change.
-
 ### singbox.sh
 
 `singbox.sh <command>`:
@@ -850,48 +669,6 @@ tunnel only carries WARP, and the WireGuard app can't run one tunnel inside
 another, so it does nothing there alone: use sing-box for those. The QR holds
 the private key: show it only to the device it's for, and clear the terminal
 after (Cmd-K).
-
-## NordVPN
-
-`nord.sh` makes NordLynx (WireGuard) configs from your Nord account.
-Put the access token (Nord account > NordVPN > Manual setup) in
-`~/wg-tunnels/.nord-token`, one line; it's never an argument. Run it with no
-arguments and it asks: a device or a [server](#servers), which
-one, carrier or config (a device only: a carrier
-[carries WARP](#warped-tunnels), a config is a plain tunnel), the country,
-then a numbered list of that country's cities (Enter = any: Nord's pick in
-the whole country). Nord has cities, not states
-or regions; in the US that's about one per state (Hawaii is Honolulu).
-
-```
-nord.sh                                   # asks
-nord.sh device mbp-1 carrier us           # devices/mbp-1/carriers/nord.us.conf -> warped.nord.us.mbp-1
-nord.sh device iphone config ca           # devices/iphone/config/nord.ca.conf: a plain tunnel
-nord.sh server dengar us                  # fleet/servers/dengar/carriers/nord.us.conf: jump nd-us
-nord.sh device mbp-1 config us honolulu   # devices/mbp-1/config/nord.us.honolulu.conf
-nord.sh server dengar us "new york"       # fleet/servers/dengar/carriers/nord.us.new-york.conf: jump new-us
-```
-
-- **One file per device or server and place** (a country, or a city in it). Running it
-  again regenerates that file, keeping its Nord server while Nord still
-  recommends it and no other Nord file uses it. A device can have both a carrier and a config for one place.
-  Only files with a `# source: nord` line are regenerated; another file of the
-  same name is left alone. `tunnel.sh extract` takes Nord configs out of
-  `config/` (they aren't in the WireGuard app's zip; each is kept as a `.bak`): run
-  `nord.sh` again.
-- **One Nord server per file.** Nord gives one key per account, so every Nord
-  config shares it (the exception to [Keys](#keys); `build` doesn't count it
-  as shared). On two Nord servers at once that works; twice on one server,
-  both break. So a server any other Nord file uses (any device or server) is
-  skipped for the next one Nord recommends.
-- **Servers** get a `# jump: <code> <city, country> (Nord <server>)` line, so
-  `wgt-ctl <server> jump-add` adds it under that code: `nd-<cc>` for any city,
-  or the city's first three letters and the country (`hon-us`) the way wgt-ctl
-  names jumps, with a digit if that code is taken (`new-us`, `ne2-us`). Nord's
-  own server names, like `us11553`, are too long for a jump code.
-- Nord recommends servers near the Mac that runs `nord.sh`, not near the
-  device or server the config is for: for a server elsewhere, the country is
-  what you choose.
 
 ## Shared folder
 
@@ -981,6 +758,230 @@ name, and changes nothing:
 A device it can't finish (a file it can't read, say) gets that as an error,
 and the rest are still checked. It exits 1 on any error, so it can gate a script.
 
+## Reference
+
+Optional parts and details, for when you need them.
+
+### Menu bar (optional)
+
+The full install offers it (or `install.sh --swiftbar` adds it later): a
+lock icon in the menu bar, through
+[SwiftBar](https://github.com/swiftbar/SwiftBar), showing whether you're
+protected. Each state has its own icon, and it comes from the daemon's
+status, so the lock is green only once the daemon has seen a handshake:
+
+| Icon | State |
+|------|-------|
+| green lock | Up: the exit has a recent handshake (or a tunnel in the WireGuard app is connected) |
+| yellow turning lock | Connecting, or reconnecting an exit that's gone silent |
+| orange lock with `!` | Blocked: a tunnel is wanted but not up, and the kill switch is holding traffic. The menu says why |
+| red open lock | Failed: a split tunnel isn't up (no kill switch, so traffic goes out normally) |
+| blue pause | Paused: no tunnel and no kill switch until the time shown |
+| grey open lock | No VPN |
+| red triangle | The daemon isn't answering |
+
+While a tunnel is up the menu shows its uptime, the exit and real IPs with
+their city (from [ipinfo.io](https://ipinfo.io)), handshakes, the kill
+switch and Tx/Rx, and two checks:
+
+- **WARP**: Cloudflare's own answer for the exit (`cdn-cgi/trace`): on, and
+  the data center. A warped tunnel that isn't exiting through WARP is shown
+  in red.
+- **DNS**: the system's resolver and whether its packets go out through the
+  tunnel's exit; red when they leave outside it, orange when the kill switch
+  blocks them.
+
+Both are checked again after every reconnect. The menu has:
+
+- **Status**, **Reconnect**, **Disconnect** and **Breakglass**.
+- **Pause Protection** for 5 minutes, 15 minutes or 1 hour, while the kill
+  switch is on (`tunnel.sh pause`), and **Resume Now** while paused.
+- Every imported tunnel, to switch to.
+- **More**: status in Terminal, the log, Export Diagnostics (`tunnel.sh diag`;
+  shows the file in Finder), Rotate WARP Keys, and Update Daemon
+  (`tunnel.sh update`; it says "out of date" when the repo's `tunnel.sh`
+  differs from the daemon's copy).
+
+Actions outside Terminal run in the background, ask for your password in a
+dialog when they need `sudo` (`scripts/askpass.sh`), and report the result as
+a notification.
+
+What it installs:
+
+- SwiftBar, if `/Applications/SwiftBar.app` is missing.
+- Its plugin folder, if none is set: `~/.config/swiftbar`.
+- The plugin: a symlink to `scripts/swiftbar/tunnel-status.5s.sh`, so a
+  `git pull` updates it.
+- `~/Library/LaunchAgents/com.local.swiftbar.plist`, which starts SwiftBar at
+  login and again if it crashes or is killed. Skipped when another LaunchAgent
+  already runs SwiftBar. If SwiftBar is also a Login Item, remove it there, or
+  two copies run.
+
+### How it works
+
+What the daemon does, for debugging or curiosity.
+
+`tunnel.sh` is both the command and, installed as `/Library/PrivilegedHelperTools/wg-tunnels`,
+the root daemon. `import` copies each config to
+`/var/db/wg-tunnels` (root-owned, interfaces named `wtN`) and
+resolves endpoint hostnames there, since DNS can be cut off while switching.
+`up` and `down` record what's wanted and wake the daemon, which does the work
+and reports progress back to the waiting command. The WARP side of a warped
+tunnel is `$(brew --prefix)/etc/wireguard/warp.conf`; the daemon starts it
+inside the carrier (don't bring it up on its own).
+
+Routing while a full or warped tunnel is up (macOS uses the most specific
+route):
+
+| Route | Goes to |
+|-------|---------|
+| tunnel server `/32` | the physical gateway (re-pinned when the gateway changes) |
+| WARP endpoint `/32` | the carrier (warped: the carrier carries only WARP) |
+| WARP endpoint `/31` | reject (carrier gone: WARP can't escape around it) |
+| `0/2 64/2 128/2 192/2` (and the IPv6 `/2`s) | the exit: WARP, or the tunnel |
+| `0/1 128/1`, `::/1 8000::/1` | reject: the **kill switch**, nothing leaves outside a tunnel |
+| LAN, default | unchanged |
+
+The daemon brings back the last `up` after a reboot and checks every 30s. It
+re-pins the server when the gateway changes or the pinned route is gone. When
+the exit (WARP, or the tunnel itself if it has a `PersistentKeepalive`) stops
+handshaking, it gives it a new source port, then restarts it. It also restarts
+anything that died. Every 5s it looks for a network change (Wi-Fi rejoined, a
+new gateway) and runs those checks at once, so a tunnel recovers in seconds.
+
+| Path | What |
+|------|------|
+| `$(brew --prefix)/etc/wireguard/warp.conf` | WARP for `wg-quick`, written by `install.sh` |
+| `/var/db/wg-tunnels/` | The daemon's copies: `conf/`, `tunnels.tsv`, `state/` |
+| `/Library/PrivilegedHelperTools/wg-tunnels` | The daemon (a copy of `tunnel.sh`) |
+
+The daemon and its copies sit where only root can write, folders included: it runs as root,
+so a file another process of yours could replace would run as root. (Not `/usr/local`:
+Homebrew makes `/usr/local/sbin` and `/usr/local/etc` yours.) `wg` and `wg-quick` are still
+Homebrew's, in a folder of yours: see [CLAUDE.md](CLAUDE.md).
+| `/Library/LaunchDaemons/com.local.wg-tunnels.plist` | Its LaunchDaemon |
+| `/var/run/wg-tunnels/status` | Live state, read by `status` and the menu bar |
+| `/var/log/wg-tunnels.log` | The daemon's log |
+
+### What build accepts and writes
+
+**Configs.** Plain configs should be full tunnels (`AllowedIPs` with
+`0.0.0.0/0`). A profile sends all of the device's traffic to the tunnel in
+use, so a split config (a home LAN only, say) leaves the device with nothing
+past its own networks, not even DNS; `build` warns about one. `build` skips,
+and reports, a config it can't use: it needs `[Interface]`, one `[Peer]`, a
+`PrivateKey`, `PublicKey`, `Address`, an `Endpoint` as `host:port`, and an
+`MTU` from 576 to 65535 if one is set.
+
+**Warped tunnels.** `build` runs the [sweep](#warped-tunnels) on the device's
+`carriers/` first. It skips a `warped.*` file whose carrier is missing from
+`carriers/` or broken, so orphans drop out of the profiles. A device with no
+`warp/` (only configs from wireguard-tools, say) gets its plain tunnels only.
+
+**Keys.** `build` stops on a key shared with another device, and names the
+files (never the key); see [Keys](#keys). A key used twice on one device (a
+carrier copied from a config in `config/`, say) only gets a note: a device
+runs one tunnel at a time.
+
+**Names.** These tunnel names are reserved: `tunnel`, `warp.<device>`,
+`<device>` (the composite), `<group>.list.<device>` and `carrier.<carrier>`.
+
+**Profiles.**
+
+- A `warped.<carrier>` is WARP detoured through that carrier, at 1280, or the
+  carrier's MTU minus 80 when that's smaller
+  ([Small carrier MTU](#small-carrier-mtu)). `warp.<device>` is the same WARP endpoint
+  with no carrier, at 1280. Any other config is an endpoint as it stands.
+- DNS goes to 1.1.1.1 through the tunnel in use, whatever a config's own
+  `DNS` line says.
+- `strict_route` keeps traffic in the VPN. sing-box has no kill switch; this
+  is the closest it gets.
+- The tun uses the `system` stack (the OS's own network stack, not gVisor).
+- A server given by hostname is looked up on the device's own network, since
+  through the tunnel it would need that tunnel up first.
+- A carrier's [extras](#extras) get a rule sending them to the carrier, since
+  `AllowedIPs` doesn't route in sing-box. In the composite and the groups
+  the rule applies whichever tunnel is picked; if two carriers list the same
+  network, the first keeps it and `build` warns (it only spots identical entries, not
+  overlapping ones).
+
+**The folder.** `build` owns `sing-box/`: a `.json` there that it didn't
+write is removed. When `sing-box` is installed on the Mac, `build` checks
+every profile with `sing-box check` before replacing any: if one fails, none
+change.
+
+### Small carrier MTU
+
+WARP's packets grow by up to 80 bytes inside the carrier. A carrier with an
+MTU under 1360 (a server set to 1280, say) can't fit WARP's 1280: ping works
+and nothing else does. Both setups handle it: WARP runs at the carrier's MTU
+minus 80 (1200 inside a 1280 carrier). The sweep's report flags these
+carriers. With WARP below 1280 (a carrier under 1360) there's no IPv6 inside
+WARP and QUIC falls back to TCP; pages still load.
+
+### WARP endpoint
+
+WARP connects to `162.159.192.1:2408` unless `~/wg-tunnels/.warp-endpoint`
+says otherwise: one line, IPv4 `address:port`, for every device. The sweep
+writes it into each warped tunnel, so a device's warped tunnels and its WARP
+side must agree. To change it, edit the file, then redo each setup: on this
+Mac, re-run `install.sh` (it rewrites the WARP config) and
+[import](#tunnelsh); for each sing-box device, [build](#singboxsh). Until
+then, this Mac skips warped tunnels whose endpoint doesn't match its WARP
+config.
+
+One device can have its own: `~/wg-tunnels/devices/<device>/.warp-endpoint`,
+same format, read before the shared file by the sweep, `singbox.sh build` and
+`install.sh` (for this Mac's WARP config).
+Give a device its own when its WARP would catch other devices' WARP. Say a
+router runs its own `warp.<router>.conf` on `162.159.192.1`. It keeps a route
+to that address out its WAN, so the WARP packets of a Mac behind it, on the
+same address, skip the router's tunnel and are dropped. Give the router
+another Cloudflare address (`162.159.192.5:2408`, say) and leave everyone else
+on the shared one (see also [WARP alone behind a router](#warp-alone-behind-a-router)).
+
+### NordVPN
+
+`nord.sh` makes NordLynx (WireGuard) configs from your Nord account.
+Put the access token (Nord account > NordVPN > Manual setup) in
+`~/wg-tunnels/.nord-token`, one line; it's never an argument. Run it with no
+arguments and it asks: a device or a [server](#servers-wireguard-tools), which
+one, carrier or config (a device only: a carrier
+[carries WARP](#warped-tunnels), a config is a plain tunnel), the country,
+then a numbered list of that country's cities (Enter = any: Nord's pick in
+the whole country). Nord has cities, not states
+or regions; in the US that's about one per state (Hawaii is Honolulu).
+
+```
+nord.sh                                   # asks
+nord.sh device mbp-1 carrier us           # devices/mbp-1/carriers/nord.us.conf -> warped.nord.us.mbp-1
+nord.sh device iphone config ca           # devices/iphone/config/nord.ca.conf: a plain tunnel
+nord.sh server dengar us                  # fleet/servers/dengar/carriers/nord.us.conf: jump nd-us
+nord.sh device mbp-1 config us honolulu   # devices/mbp-1/config/nord.us.honolulu.conf
+nord.sh server dengar us "new york"       # fleet/servers/dengar/carriers/nord.us.new-york.conf: jump new-us
+```
+
+- **One file per device or server and place** (a country, or a city in it). Running it
+  again regenerates that file, keeping its Nord server while Nord still
+  recommends it and no other Nord file uses it. A device can have both a carrier and a config for one place.
+  Only files with a `# source: nord` line are regenerated; another file of the
+  same name is left alone. `tunnel.sh extract` takes Nord configs out of
+  `config/` (they aren't in the WireGuard app's zip; each is kept as a `.bak`): run
+  `nord.sh` again.
+- **One Nord server per file.** Nord gives one key per account, so every Nord
+  config shares it (the exception to [Keys](#keys); `build` doesn't count it
+  as shared). On two Nord servers at once that works; twice on one server,
+  both break. So a server any other Nord file uses (any device or server) is
+  skipped for the next one Nord recommends.
+- **Servers** get a `# jump: <code> <city, country> (Nord <server>)` line, so
+  `wgt-ctl <server> jump-add` adds it under that code: `nd-<cc>` for any city,
+  or the city's first three letters and the country (`hon-us`) the way wgt-ctl
+  names jumps, with a digit if that code is taken (`new-us`, `ne2-us`). Nord's
+  own server names, like `us11553`, are too long for a jump code.
+- Nord recommends servers near the Mac that runs `nord.sh`, not near the
+  device or server the config is for: for a server elsewhere, the country is
+  what you choose.
+
 ## Troubleshooting
 
 In [TROUBLESHOOTING.md](TROUBLESHOOTING.md): where to start when a tunnel on this
@@ -1000,3 +1001,10 @@ bash: it's the root daemon, installed as one file.
   change it only when what the scripts write or say is meant to change.
 - [CLAUDE.md](CLAUDE.md) has the layout, the contract between the parts, and the rules
   for changing them without tangling them.
+
+**Contributing:** issues and pull requests are welcome; follow DEVELOPING.md's conventions,
+and run the tests before you send a change.
+
+## License
+
+[MIT](LICENSE).
