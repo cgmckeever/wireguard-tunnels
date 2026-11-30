@@ -1,4 +1,4 @@
-"""The store-root rule's shell copies say what wgtun/store.py's root() says (ENGINEERING-STANDARDS §3; review
+"""The store-root rule's shell copies say what wgtun/store.py's root() says (CLAUDE.md, rule 1; review
 1795999644 H1): tunnel.sh and _lib.sh each default $WG_CONFIG_HOME to ~/wg-tunnels and refuse anything not
 absolute, as root() does. The shell keeps its own check (tunnel.sh runs standalone); these tests keep the
 copies one rule."""

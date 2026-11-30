@@ -5,7 +5,7 @@ written, no `~` expansion, an absolute path or refused; else `~/wg-tunnels`), sh
 wireguard-tools, which reads it the same way. The README describes
 the behavior; this file says how to change it without tangling it again.
 
-**How work is done here** (push back before building, done gates, one entry point per rule, docs in step, the trail) follows the workspace's shared standards, `2-ai/ENGINEERING-STANDARDS.md` (`/Users/cgmckeever/Documents/code/2-ai/`, beside this checkout); how the review and coder agents coordinate is `2-ai/AGENTS.md`. This file holds only what's specific to this repo, and wins where it's more specific.
+**This file is the authority for working in this repo.** Other rules an agent works under (a coordination process, global agent instructions) may extend it with their own steps and habits; where one conflicts with this file, this file wins.
 
 ## The contract between the parts
 
@@ -73,11 +73,11 @@ the behavior; this file says how to change it without tangling it again.
 
 ## Rules
 
-1. **One home per rule** (ENGINEERING-STANDARDS §3). Here the homes are: `wgtun/store.py` (names, paths, numbers, the WARP endpoint, keys, ordering), `wgtun/conf.py` (reading configs), `scripts/_lib.sh` (nord.sh, qr.sh and install.sh). Call it; don't copy it. Something already done twice is extracted now, not later.
-2. **Change a rule everywhere it's read** (§3): grep every writer and consumer of the same files (`config/`, `sing-box/`, `$RUN/*` in tunnel.sh) and check they still agree.
-3. **Commits:** one concern each, saying why (§6).
-4. **Verify, don't assume.** `./test.sh all` (the pre-commit hook runs it; `./test.sh hooks` sets that up), and `scripts/check.sh` on a real store after any change to what's written. Shell lines that need root or the daemon aren't run by tests: read them twice, and keep `tests/test_shell.py` passing (every command a script runs exists). A new test is seen to fail without its change (§2).
-5. **Live-system caution.** `tunnel.sh` controls this Mac's network. Prefer refactors whose equivalence is clear by reading; test pure helpers by extracting them (see `tests/test_tunnel_sh.py`). Never run root commands, `install.sh` or `nord.sh` (it calls Nord's API) from a session without asking. The one exception: work from a review outline whose **Rules of engagement** section quotes the person clearing it, within the scope it lists and for as long as it says (`2-ai/AGENTS.md`, "Rules of engagement"). Its "still asks" list always holds (sudo's password is always the person's).
+1. **One home per rule.** Here the homes are: `wgtun/store.py` (names, paths, numbers, the WARP endpoint, keys, ordering), `wgtun/conf.py` (reading configs), `scripts/_lib.sh` (nord.sh, qr.sh and install.sh). Call it; don't copy it. Something already done twice is extracted now, not later.
+2. **Change a rule everywhere it's read:** grep every writer and consumer of the same files (`config/`, `sing-box/`, `$RUN/*` in tunnel.sh) and check they still agree.
+3. **Commits:** one concern each, saying why.
+4. **Verify, don't assume.** `./test.sh all` (the pre-commit hook runs it; `./test.sh hooks` sets that up), and `scripts/check.sh` on a real store after any change to what's written. Shell lines that need root or the daemon aren't run by tests: read them twice, and keep `tests/test_shell.py` passing (every command a script runs exists). A new test is seen to fail without its change.
+5. **Live-system caution.** `tunnel.sh` controls this Mac's network. Prefer refactors whose equivalence is clear by reading; test pure helpers by extracting them (see `tests/test_tunnel_sh.py`). Never run root commands, `install.sh` or `nord.sh` (it calls Nord's API) from a session without asking. Sudo's password is always the person's.
 6. **Constraints.**
    - Python: stdlib only, 3.9 (macOS's `/usr/bin/python3`).
    - Shell: `/bin/bash` is 3.2.

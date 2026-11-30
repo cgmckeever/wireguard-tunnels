@@ -1,4 +1,4 @@
-"""Rules the shell keeps in more than one place stay one rule (ENGINEERING-STANDARDS §3).
+"""Rules the shell keeps in more than one place stay one rule (CLAUDE.md, rule 1).
 
 tunnel.sh runs standalone (the daemon; it doesn't source _lib.sh), and the menu bar plugin is its own
 script, so a few helpers have a second copy. These tests pin each copy to the rule's home: is_warped to
