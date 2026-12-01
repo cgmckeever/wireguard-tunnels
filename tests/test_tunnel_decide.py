@@ -175,3 +175,50 @@ def test_routes_via_and_has_hs(tmp_path):
                          [("162.159.192.7", "162.159.192.6/31"), ("162.159.192.6", "162.159.192.6/31"), ("", "")])
 def test_warp_guard_covers_the_endpoints_pair(tmp_path, ep, want):
     assert run(tmp_path, ["warp_guard"], "warp_guard", f'warp_ep() {{ echo "{ep}"; }}\n').stdout.strip() == want
+
+
+# --- the watchdog's decisions, apart from the commands that act on them (review 1795999645 H1)
+
+@pytest.mark.parametrize("gw, pinned, route, want", [
+    ("192.168.1.1", "10.0.0.1", "10.0.0.1", "moved"),          # a new network
+    ("192.168.1.1", "", "", "moved"),                          # pinned while offline, now a gateway
+    ("192.168.1.1", "192.168.1.1", "", "lost"),                # same network, the pin's route dropped
+    ("192.168.1.1", "192.168.1.1", "10.9.9.9", "lost"),        # the route goes somewhere else
+    ("192.168.1.1", "192.168.1.1", "192.168.1.1", ""),         # all well
+    ("", "192.168.1.1", "", ""),                               # offline: nothing to pin to
+])
+def test_pin_action(tmp_path, gw, pinned, route, want):
+    r = run(tmp_path, ["pin_action"], 'pin_action "$1" "$2" "$3"', "", gw, pinned, route)
+    assert (r.returncode, r.stdout.strip()) == (0, want)
+
+
+@pytest.mark.parametrize("runs, want", [(1, ""), (2, "newport"), (3, ""), (4, "restart"), (7, "restart")])
+def test_stale_action(tmp_path, runs, want):
+    assert run(tmp_path, ["stale_action"], f"stale_action {runs}").stdout.strip() == want
+
+
+# --- the MTU and rotate-warp rules (review 1795999645 M1)
+
+@pytest.mark.parametrize("carrier, warp, want", [
+    ("1280", "1280", "1200"),     # a small carrier: WARP's 80 bytes must fit inside it
+    ("1420", "1280", ""),         # fits already
+    ("1360", "1280", ""),         # exactly fits
+    ("1361", "1282", "1281"),
+    ("", "1280", ""), ("1280", "", ""),   # unknown: leave it
+])
+def test_warp_fit(tmp_path, carrier, warp, want):
+    r = run(tmp_path, ["warp_fit"], 'warp_fit "$1" "$2"', "", carrier, warp)
+    assert (r.returncode, r.stdout.strip()) == (0, want)
+
+
+@pytest.mark.parametrize("active, kind, want", [
+    ("warped.proton.x.mbp-1", "warped", True),
+    ("warp.mbp-1", "full", True),
+    ("Warp.MBP-1", "full", True),            # the Mac's file system ignores case: the same tunnel
+    ("home", "full", False),
+    ("work", "split", False),
+    ("", "", False),                         # nothing up
+])
+def test_rotate_warp_reconnects_what_runs_the_warp_keys(tmp_path, active, kind, want):
+    r = run(tmp_path, ["lower", "runs_warp_keys"], 'runs_warp_keys "$1" "$2" warp.mbp-1', "", active, kind)
+    assert (r.returncode == 0) == want

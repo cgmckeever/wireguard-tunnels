@@ -24,7 +24,7 @@ def source() -> str:
 def test_the_same_keepalive_and_warp_overhead():
     sh = source()
     assert re.findall(r"PersistentKeepalive = (\d+)", sh) == [str(store.KEEPALIVE)]     # add_keepalive: one home
-    assert set(re.findall(r"\$\(\(cm - (\d+)\)\)", sh)) == {str(store.WARP_OVERHEAD)}
+    assert set(re.findall(r"\$\(\(\$1 - (\d+)\)\)", functions("warp_fit"))) == {str(store.WARP_OVERHEAD)}
 
 
 def functions(*names: str) -> str:

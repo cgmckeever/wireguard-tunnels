@@ -502,13 +502,18 @@ if_mtu() { ifconfig "$1" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == 
 # needs WARP smaller still, or full-size packets are dropped: ping works,
 # nothing else does. Uses the carrier's live MTU, so wg-quick's own choice
 # (no MTU line) counts too. warp.conf itself isn't changed.
+# warp_fit <carrier MTU> <WARP's MTU>: the MTU WARP must drop to, or nothing
+# when it already fits (or either is unknown)
+warp_fit() {
+    [ -n "$1" ] && [ -n "$2" ] && [ $(($1 - 80)) -lt "$2" ] && echo $(($1 - 80))
+    return 0
+}
 fit_warp_mtu() {  # fit_warp_mtu <carrier iface> <name>
-    local cm wm
+    local cm m
     cm=$(if_mtu "$(utun_of "$1")")
-    wm=$(if_mtu "$(utun_of warp)")
-    [ -n "$cm" ] && [ -n "$wm" ] && [ $((cm - 80)) -lt "$wm" ] || return 0
-    ifconfig "$(utun_of warp)" mtu $((cm - 80)) \
-        && log "WARP MTU $((cm - 80)), inside ${2} (MTU ${cm})"
+    m=$(warp_fit "$cm" "$(if_mtu "$(utun_of warp)")")
+    [ -n "$m" ] || return 0
+    ifconfig "$(utun_of warp)" mtu "$m" && log "WARP MTU ${m}, inside ${2} (MTU ${cm})"
 }
 
 # WARP alone (a tunnel on this Mac's WARP key, warp.<device>) has no carrier
@@ -789,17 +794,16 @@ watchdog() {
         [ -n "$ip" ] || read -r _ _ ip <<< "$(tsv_get "$name")"
         gw=$(gateway)
         cur=$(route_gw "$ip")
-        if [ -n "$gw" ] && [ "$gw" != "$pgw" ]; then
-            log "watchdog: gateway ${pgw:-none} -> ${gw}, re-pinning ${ip}"
-            pin "$ip"
-            # A new network: what fits WARP alone may differ
-            [ "$kind" = full ] && warp_alone "$iface" && { MTU_TICK=0; fit_path_mtu "$iface" "$name"; }
-        elif [ -n "$gw" ] && [ "$cur" != "$gw" ]; then
-            # macOS drops routes through an interface that goes down: rejoining
-            # the same network leaves the gateway as it was, and the pin gone
-            log "watchdog: route to ${ip} gone (network came back), re-pinning"
-            pin "$ip"
-        fi
+        case "$(pin_action "$gw" "$pgw" "$cur")" in
+            moved)
+                log "watchdog: gateway ${pgw:-none} -> ${gw}, re-pinning ${ip}"
+                pin "$ip"
+                # A new network: what fits WARP alone may differ
+                [ "$kind" = full ] && warp_alone "$iface" && { MTU_TICK=0; fit_path_mtu "$iface" "$name"; } ;;
+            lost)
+                log "watchdog: route to ${ip} gone (network came back), re-pinning"
+                pin "$ip" ;;
+        esac
     fi
     # WARP alone, again every MTU_EVERY watchdog runs: a router can switch its
     # own exit (and that tunnel's MTU) behind the same gateway
@@ -810,15 +814,38 @@ watchdog() {
     # The exit's handshake: WARP, or the tunnel itself
     if exit_stale "$exit_if"; then
         STALE=$((STALE + 1))
-        if [ "$STALE" -eq 2 ]; then
-            log "watchdog: ${exit_if} silent ${AGE:-?}s — new source port"
-            wg set "$(utun_of "$exit_if")" listen-port 0
-        elif [ "$STALE" -ge 4 ]; then
-            log "watchdog: ${exit_if} still silent — restarting"; apply watchdog; return
-        fi
+        case "$(stale_action "$STALE")" in
+            newport)
+                log "watchdog: ${exit_if} silent ${AGE:-?}s — new source port"
+                wg set "$(utun_of "$exit_if")" listen-port 0 ;;
+            restart)
+                log "watchdog: ${exit_if} still silent — restarting"; apply watchdog; return ;;
+        esac
     else
         STALE=0
     fi
+}
+
+# The watchdog's decisions, apart from the commands that carry them out (each
+# one prints a word, or nothing for "leave it"):
+# pin_action <gateway> <pinned gateway> <the pin's route gateway>
+#   moved  a new gateway (a new network): pin the endpoint again
+#   lost   the same gateway, but the pin's route is gone: macOS drops routes
+#          through an interface that goes down, so rejoining the same network
+#          leaves the gateway as it was and the pin gone
+# With no gateway (offline) there's nothing to pin to.
+pin_action() {
+    [ -n "$1" ] || return 0
+    if [ "$1" != "$2" ]; then echo moved
+    elif [ "$3" != "$1" ]; then echo lost; fi
+}
+
+# stale_action <watchdog runs in a row the exit has been silent>
+#   newport  the second: a new source port (a NAT may have dropped the old one)
+#   restart  the fourth on: the whole tunnel again
+stale_action() {
+    if [ "$1" -eq 2 ]; then echo newport
+    elif [ "$1" -ge 4 ]; then echo restart; fi
 }
 
 # exit_stale <iface>: an exit with a keepalive that hasn't handshaken in
@@ -1293,7 +1320,7 @@ It reconnects behind the tunnel and breaks it. Turn it off (the tunnel → Edit 
 # rotate-warp: a new WARP account in this Mac's warp/. The old one waits in
 # warp.old until the new one is imported, and comes back if registering fails.
 cmd_rotate_warp() {
-    local warp old inst active kind
+    local warp old inst active
     [ "$(id -u)" -ne 0 ] || die "rotate-warp: run it as your user, not root"
     warp="$(mac_dir)/warp" || exit 1
     inst="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)/install.sh"     # through a ~/bin link too
@@ -1318,12 +1345,16 @@ cmd_rotate_warp() {
     # A warped tunnel, or WARP alone (warp.<device>), that's up still runs the
     # old keys: reconnect it
     active=$(st name)
-    kind=$(st kind)
-    if [ -n "$active" ] && { [ "$kind" = warped ] \
-        || [ "$(lower "$active")" = "$(lower "warp.$(basename "$(mac_dir)")")" ]; }; then
+    if runs_warp_keys "$active" "$(st kind)" "warp.$(basename "$(mac_dir)")"; then
         echo "== Reconnect ${active}"
         ask up "$active"
     fi
+}
+
+# runs_warp_keys <tunnel up> <its kind> <WARP alone's name>: whether that tunnel
+# uses this Mac's WARP keys (a warped tunnel, or WARP alone, in any case)
+runs_warp_keys() {
+    [ -n "$1" ] && { [ "$2" = warped ] || [ "$(lower "$1")" = "$(lower "$3")" ]; }
 }
 
 # update: make the installed daemon this copy, only when it differs or its

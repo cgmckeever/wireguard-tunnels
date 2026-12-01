@@ -87,7 +87,7 @@ exit_stale() { return 1; }
 
 
 def watchdog(fake, stubs=WATCHDOG_STUBS, pre=""):
-    r = fake.run(["watchdog"] + HELPERS, pre + "watchdog", stubs)
+    r = fake.run(["watchdog", "pin_action", "stale_action"] + HELPERS, pre + "watchdog", stubs)
     assert r.returncode == 0, r.stderr
     return r.stdout
 
@@ -178,3 +178,42 @@ def test_fit_path_mtu_falls_back_to_1200(fake):
 def test_fit_path_mtu_with_no_answer_leaves_it_as_it_was(fake):
     out = fit(fake, path_mtu=0, prev=1380)
     assert "MTU 1380" in out and "no ping answer" in out
+
+
+def test_watchdog_a_new_network_refits_warp_alone(fake):
+    """A gateway change re-pins, then measures WARP alone's MTU again: a new network may fit less."""
+    up(fake)
+    (fake.run_dir / "pin").write_text("1.2.3.4 10.0.0.1\n")
+    fake.netstat("192.168.1.1")
+    fake.route_get("1.2.3.4", gateway="10.0.0.1")
+    out = watchdog(fake, WATCHDOG_STUBS.replace("warp_alone() { return 1; }", "warp_alone() { return 0; }"),
+                   "MTU_TICK=3; MTU_EVERY=10; ")
+    assert "FIT wg0 home" in out and out.count("FIT") == 1      # once, not again on the tick
+
+
+def test_watchdog_refits_warp_alone_on_its_tick(fake):
+    up(fake)
+    (fake.run_dir / "pin").write_text("1.2.3.4 192.168.1.1\n")
+    fake.netstat("192.168.1.1")
+    fake.route_get("1.2.3.4", gateway="192.168.1.1")
+    stubs = WATCHDOG_STUBS.replace("warp_alone() { return 1; }", "warp_alone() { return 0; }")
+    assert "FIT" not in watchdog(fake, stubs, "MTU_TICK=3; MTU_EVERY=10; ")
+    assert "FIT wg0 home" in watchdog(fake, stubs, "MTU_TICK=9; MTU_EVERY=10; ")
+
+
+def test_fit_path_mtu_at_1200_or_less_doesnt_fall_back(fake):
+    """A config already at 1200 has nothing smaller to try: no answer leaves it as it was."""
+    out = fit(fake, path_mtu=1000, conf_mtu="1200", prev=1200)
+    assert "MTU 1200" in out and "no ping answer" in out
+    assert fake.calls("ifconfig").count("utun4 mtu 1200") == 1     # put back, never set to a fallback
+
+
+def test_fit_warp_mtu_shrinks_warp_inside_a_small_carrier(fake):
+    fake.tunnel("wg0", "utun4")
+    fake.tunnel("warp", "utun5")
+    fake.mtu("utun4", 1280)
+    fake.mtu("utun5", 1280)
+    r = fake.run(["fit_warp_mtu", "warp_fit", "if_mtu", "utun_of"],
+                 'fit_warp_mtu wg0 home; echo "MTU $(cat "$FAKE/mtu.utun5")"')
+    assert r.returncode == 0, r.stderr
+    assert "MTU 1200" in r.stdout and "WARP MTU 1200, inside home (MTU 1280)" in r.stdout
