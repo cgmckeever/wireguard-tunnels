@@ -76,3 +76,26 @@ def test_uptime_of_is_since_current_was_written(tmp_path):
     t = time.time() - 75
     os.utime(cur, (t, t))
     assert sh(["uptime_of"], "uptime_of", f'STATUS="{tmp_path}/status"\n') in ("1m 15s", "1m 16s")
+
+
+TSV = "warped.x.mbp\tutun1\twarped\t1.1.1.1\nhome\tutun2\tfull\t2.2.2.2\nwork\tutun3\tsplit\t3.3.3.3\n"
+
+
+@pytest.mark.parametrize("group", ["warped", "other"])
+def test_the_menus_groups_are_tunnel_shs(tmp_path, group):
+    """The switcher lists each group as tunnel.sh's load_tunnels splits it (review 1795999645 H2)."""
+    from tests.test_tunnel_sh import bash, functions
+    tsv = tmp_path / "tunnels.tsv"
+    tsv.write_text(TSV)
+    menu = sh(["tunnels_in"], f"tunnels_in {group} | cut -f1", f'TSV="{tsv}"\n').split("\n")
+    daemon = bash(f'TSV="{tsv}"\n' + functions("load_tunnels"), f'load_tunnels {group}; printf "%s\\n" "${{NAMES[@]}}"')
+    assert menu == daemon.stdout.strip().split("\n")
+
+
+def test_the_popup_says_blocked_from_the_daemons_state():
+    """Blocked is what the daemon decides (wanted up, not up, kill switch on): the plugin reads it, not desired."""
+    with open(PLUGIN, encoding="utf-8") as f:
+        src = f.read()
+    popup = src[src.index('if [ "$1" = popup ]'):src.index('msg=""')]
+    assert '[ "$pstate" = blocked ]; then title="VPN wanted but not up' in popup
+    assert "desired" not in popup

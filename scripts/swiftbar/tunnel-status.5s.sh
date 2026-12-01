@@ -31,6 +31,10 @@ app_tunnels() {
     scutil --nc list | sed -nE \
         's/.*\((Connected)\)[[:space:]]+[0-9A-F-]{36} VPN \(com\.wireguard\.macos\) "([^"]+)".*/\2/p' | paste -sd, -
 }
+# tunnels_in warped|other: "<name>\t<kind>" for each tunnel in tunnels.tsv in
+# that group, in its order (as tunnel.sh's load_tunnels splits them)
+tunnels_in() { awk -F'\t' -v g="$1" '($3 == "warped") == (g == "warped") {print $1 "\t" $3}' "$TSV" 2>/dev/null; }
+
 # A stale status file means the daemon isn't running: trust nothing in it
 fresh=""
 upd=$(st updated)
@@ -113,7 +117,7 @@ if [ "$1" = popup ]; then
     elif [ -n "$name" ]; then title="VPN on: ${name}"
     elif [ -n "$apps" ]; then title="VPN on (WireGuard app): ${apps//,/, }"
     elif [ "$pstate" = failed ]; then title="${pname} not up (split tunnel: traffic goes out normally)"; icon="$icons/UnlockedIcon.icns"
-    elif [ "$(st desired | awk '{print $1}')" = up ]; then title="VPN wanted but not up — traffic blocked"
+    elif [ "$pstate" = blocked ]; then title="VPN wanted but not up — traffic blocked"
     else title="No VPN"; icon="$icons/UnlockedIcon.icns"; fi
     msg=""
     if [ -n "$trace" ]; then
@@ -364,7 +368,7 @@ for group in warped other; do
     # Bold section headings (md), clickable so macOS doesn't dim them (a click refreshes)
     [ "$group" = warped ] && echo "**WARPED** · WARP inside a carrier tunnel | md=true sfimage=lock.shield refresh=true" \
         || echo "**OTHER** | md=true sfimage=network refresh=true"
-    awk -F'\t' -v g="$group" '($3 == "warped") == (g == "warped") {print $1 "\t" $3}' "$TSV" 2>/dev/null \
+    tunnels_in "$group" \
         | while IFS=$'\t' read -r t kind; do
             extra=""
             [ "$kind" = split ] && extra=" (split)"
