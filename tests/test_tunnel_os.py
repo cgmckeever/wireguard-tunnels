@@ -36,7 +36,7 @@ def test_utun_of_and_hs_age_read_wg_quicks_run_folder(fake):
     assert fake.run(["utun_of"], "utun_of wg0").stdout.strip() == "utun4"
     assert fake.run(["utun_of"], "utun_of nope").stdout.strip() == ""
     age = int(fake.run(["utun_of", "hs_age"], "hs_age wg0").stdout.strip())
-    assert 41 <= age <= 44
+    assert 41 <= age <= 100                              # 42 and the time the script took to start (slow under load)
     fake.tunnel("wg1", "utun5")                          # no handshake yet
     assert fake.run(["utun_of", "hs_age"], "hs_age wg1").stdout.strip() == ""
 

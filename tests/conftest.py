@@ -107,3 +107,17 @@ def _umask() -> Iterator[None]:
     os.umask(old)
     yield
     os.umask(old)
+
+
+def pytest_collection_modifyitems(config, items):
+    """WGTUN_SHARD=<k>/<n>: keep every n-th test from the k-th (0-based), so ./test.sh all can run n
+    pytest processes side by side. Round-robin, so one slow file spreads over all of them."""
+    shard = os.environ.get("WGTUN_SHARD", "")
+    if not shard:
+        return
+    k, n = (int(x) for x in shard.split("/"))
+    keep = [it for i, it in enumerate(items) if i % n == k]
+    gone = [it for i, it in enumerate(items) if i % n != k]
+    if gone:
+        config.hook.pytest_deselected(items=gone)
+    items[:] = keep
