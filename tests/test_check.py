@@ -32,11 +32,17 @@ def test_stale_config_and_profile(tmp_store):
     assert ("error", "sing-box/warp.ph.json is out of date: run singbox.sh build ph") in found
 
 
+def test_a_stale_zip(tmp_store):
+    built_phone(tmp_store)
+    tmp_store.put("devices/ph/sing-box/ph.sing-box.zip", "x")
+    assert check.check_device("ph") == [("error", "sing-box/ph.sing-box.zip is out of date: run singbox.sh build ph")]
+
+
 def test_a_profile_build_doesnt_make(tmp_store):
     built_phone(tmp_store)
     tmp_store.put("devices/ph/sing-box/extra.json", "{}\n")
     assert check.check_device("ph") == [
-        ("error", "sing-box/extra.json isn't a profile build makes: run singbox.sh build ph")]
+        ("error", "sing-box/extra.json isn't a file build makes: run singbox.sh build ph")]
 
 
 def test_modes_problems_keepalive(tmp_store):

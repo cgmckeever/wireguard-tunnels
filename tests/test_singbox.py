@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import zipfile
 
 import pytest
 
@@ -144,9 +145,9 @@ def test_plain_device_and_nothing_to_build(tmp_store):
 
 
 def profile_states(out: str) -> dict:
-    """build's "<file> <state>" lines."""
-    return {ln.split()[0]: " ".join(ln.split()[1:]) for ln in out.split("\n") if ln.split()[:1]
-            and ln.split()[0].endswith(".json")}
+    """build's "<file> <state>" lines (never indented, as the Next: lines are)."""
+    return {ln.split()[0]: " ".join(ln.split()[1:]) for ln in out.split("\n") if ln[:1].strip()
+            and ln.split()[0].endswith((".json", ".zip"))}
 
 
 def test_cmd_build_writes_and_removes(phone, capsys):
@@ -157,6 +158,32 @@ def test_cmd_build_writes_and_removes(phone, capsys):
     assert states["ph.json"] == "new"
     singbox.cmd_build("ph")
     assert set(profile_states(capsys.readouterr().out).values()) == {"unchanged"}
+
+
+def test_the_zip_holds_every_profile(phone, capsys):
+    phone.put("devices/ph/sing-box/old.zip", "x")
+    singbox.cmd_build("ph")
+    states = profile_states(capsys.readouterr().out)
+    assert states["ph.sing-box.zip"] == "new"
+    assert states["old.zip"] == "removed (no longer built)"
+    out = phone.path("devices/ph/sing-box")
+    profiles = sorted(f for f in os.listdir(out) if f.endswith(".json"))
+    assert sorted(os.listdir(out)) == sorted(profiles + ["ph.sing-box.zip"])
+    assert os.stat(os.path.join(out, "ph.sing-box.zip")).st_mode & 0o777 == 0o600
+    with zipfile.ZipFile(os.path.join(out, "ph.sing-box.zip")) as z:
+        assert sorted(z.namelist()) == profiles
+        for info in z.infolist():
+            assert info.external_attr >> 16 & 0o777 == 0o600
+            with open(os.path.join(out, info.filename), "rb") as f:
+                assert z.read(info) == f.read()
+    singbox.cmd_build("ph")
+    assert profile_states(capsys.readouterr().out)["ph.sing-box.zip"] == "unchanged"
+
+
+def test_the_zip_is_the_same_bytes_for_the_same_profiles():
+    files = {"a.json": "{}\n", "b.json": "[]\n"}
+    assert singbox.bundle(files) == singbox.bundle(dict(files))
+    assert singbox.bundle(files) != singbox.bundle({**files, "b.json": "[1]\n"})
 
 
 def test_warp_without_its_profile_isnt_built(phone):

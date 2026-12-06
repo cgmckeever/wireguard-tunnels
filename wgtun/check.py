@@ -15,6 +15,7 @@ For each device:
     and sing-box all use config/ as it is, so one without has none anywhere
   - config/'s warped.* and warp.<device>.conf are what the sweep writes now
   - sing-box/, if the device has one, is what singbox.sh build writes now
+    (its profiles and <device>.sing-box.zip)
 
 Exits 1 when anything is wrong; warnings alone don't count.
 """
@@ -23,7 +24,7 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple, Union
 
 from . import singbox, store, sweep
 from .conf import Conf
@@ -103,14 +104,16 @@ def up_to_date(f: store.Folder, broken: Set[str]) -> Found:
         return found + [("error", error)]
     if not os.path.isdir(f.sing_box):
         return found
-    built = singbox.plan(singbox.Device(f.name, "build"), swept, quiet)
-    for file, text in built.items():
-        state = store.state_of(os.path.join(f.sing_box, file), text)
+    dev = singbox.Device(f.name, "build")
+    profiles = singbox.plan(dev, swept, quiet)
+    built: Dict[str, Union[str, bytes]] = {**profiles, singbox.bundle_name(dev): singbox.bundle(profiles)}
+    for file, data in built.items():
+        state = store.state_of(os.path.join(f.sing_box, file), data)
         if state != "unchanged":
             found.append(stale(f"sing-box/{file}", state, fix))
-    for path in store.files_in(f.sing_box, ".json"):
+    for path in singbox.owned(f.sing_box):
         if os.path.basename(path) not in built:
-            found.append(("error", f"sing-box/{os.path.basename(path)} isn't a profile build makes: {fix}"))
+            found.append(("error", f"sing-box/{os.path.basename(path)} isn't a file build makes: {fix}"))
     return found
 
 

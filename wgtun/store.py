@@ -13,7 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from .conf import Conf, Error, is_number, read_text, stem
 
@@ -221,8 +221,8 @@ def inner_mtu(carrier_mtu: int, warp_mtu: int = WARP_MTU) -> int:
 
 # --- writing ---
 
-def state_of(path: str, text: str) -> str:
-    """What writing text to path would be: new, updated or unchanged. A file
+def state_of(path: str, text: Union[str, bytes]) -> str:
+    """What writing text (or bytes) to path would be: new, updated or unchanged. A file
     there under another case (the Mac's file system finds it) is updated: its
     name changes, and the name is what tunnel.sh and the WireGuard app go by."""
     if not os.path.isfile(path):
@@ -230,16 +230,16 @@ def state_of(path: str, text: str) -> str:
     if os.path.basename(path) not in os.listdir(os.path.dirname(path) or "."):
         return "updated"
     with open(path, "rb") as f:
-        return "unchanged" if f.read() == text.encode() else "updated"
+        return "unchanged" if f.read() == (text if isinstance(text, bytes) else text.encode()) else "updated"
 
 
-def write_private(path: str, text: str) -> None:
-    """Put text at path, 0600, all at once: a temp file of its own beside it
-    (mkstemp makes it 0600), then a rename; never a half-written file."""
+def write_private(path: str, text: Union[str, bytes]) -> None:
+    """Put text (UTF-8) or bytes at path, 0600, all at once: a temp file of its
+    own beside it (mkstemp makes it 0600), then a rename; never a half-written file."""
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
+        with os.fdopen(fd, "wb") as f:
+            f.write(text if isinstance(text, bytes) else text.encode())
         os.replace(tmp, path)
     except BaseException:
         os.unlink(tmp)
@@ -253,7 +253,7 @@ def case_twins(paths: Iterable[str], wanted: Iterable[str]) -> List[str]:
     return [p for p in paths if lower.get(p.lower(), p) != p]
 
 
-def update_private(path: str, text: str) -> str:
+def update_private(path: str, text: Union[str, bytes]) -> str:
     """write_private, only when it would change anything: new, updated or unchanged."""
     state = state_of(path, text)
     if state != "unchanged":

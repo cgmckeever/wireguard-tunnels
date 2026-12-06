@@ -27,7 +27,8 @@ Usage:
                 <tunnel>.json             one tunnel each
                 warp.<device>.json        WARP alone, no carrier (in the
                                           composite and warped.list too)
-              build owns this folder: a .json it didn't write is removed
+                <device>.sing-box.zip     every profile above, one file to send
+              build owns this folder: a .json or .zip it didn't write is removed
 
 Every profile is made from config/ as it stands, so a tunnel is the same in
 sing-box, the WireGuard app and tunnel.sh (its keepalive included). The one
@@ -41,14 +42,16 @@ the other, never both (tunnel.sh down before turning sing-box on).
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Set
+from typing import Callable, Dict, List, Optional, Set, Union
 
 from . import store, sweep
 from .conf import Conf
@@ -251,6 +254,27 @@ def check_tags(dev: Device, made: List[Unit]) -> None:
 
 # --- build ---
 
+ZIP_TIME = (1980, 1, 1, 0, 0, 0)       # the zip's own oldest date: the same profiles make the same bytes
+
+
+def bundle_name(dev: Device) -> str:
+    return f"{dev.name}.sing-box.zip"
+
+
+def bundle(files: Dict[str, str]) -> bytes:
+    """Every profile in one zip, to send at once. Byte for byte the same for
+    the same profiles (fixed dates, stored not deflated: no zlib version in
+    it), so build says unchanged and check can compare it."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for f, text in files.items():
+            info = zipfile.ZipInfo(f, ZIP_TIME)
+            info.create_system = 3                  # Unix, so the mode below is read
+            info.external_attr = 0o100600 << 16     # a 0600 file once unzipped: it holds private keys
+            z.writestr(info, text.encode())
+    return buf.getvalue()
+
+
 def plan(dev: Device, swept: sweep.Sweep, say: Say) -> Dict[str, str]:
     """Every profile build writes, by file name; changes nothing."""
     made = units(dev, swept, say)
@@ -303,15 +327,16 @@ def cmd_build(name: str) -> None:
     store.private_dir(out)
     print(f"== Profiles in {out}")
     checked = sing_box_check(files)
+    written: Dict[str, Union[str, bytes]] = {**files, bundle_name(dev): bundle(files)}
     # A profile renamed by case alone (Dengar -> dengar): off first, or the
     # write keeps the old name and the cleanup below removes it
-    for path in store.case_twins(store.files_in(out, ".json"), (os.path.join(out, f) for f in files)):
+    for path in store.case_twins(owned(out), (os.path.join(out, f) for f in written)):
         os.remove(path)
-    for f, text in files.items():
-        print(f"{f:<48} {store.update_private(os.path.join(out, f), text)}")
-    for path in store.files_in(out, ".json"):
+    for f, data in written.items():
+        print(f"{f:<48} {store.update_private(os.path.join(out, f), data)}")
+    for path in owned(out):
         f = os.path.basename(path)
-        if f not in files:
+        if f not in written:
             os.remove(path)
             print(f"{f:<48} removed (no longer built)")
     if not checked:
@@ -324,10 +349,16 @@ def cmd_build(name: str) -> None:
               "      before tunnel.sh up. sing-box has no kill switch once it stops.")
         return
     print("Next: AirDrop the profiles you want to the device and import each in sing-box\n"
+          f"      ({bundle_name(dev)} has them all: open it in Files to unzip it)\n"
           "      (Profiles > New Profile > Import). The composite (every tunnel) and the\n"
           "      .list. groups (one server's, or the warped ones) switch tunnels in the app's\n"
           "      picker without dropping the VPN; a one-tunnel profile switches by switching\n"
           "      profiles. They hold private keys: delete the copies you send.")
+
+
+def owned(out: str) -> List[str]:
+    """What build writes in sing-box/, and removes when it no longer writes it."""
+    return store.collated(store.files_in(out, ".json") + store.files_in(out, ".zip"))
 
 
 def sing_box_check(files: Dict[str, str]) -> bool:

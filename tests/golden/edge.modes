@@ -26,6 +26,7 @@
 600 ./devices/edge1/config/warped.z.edge1.conf
 700 ./devices/edge1/sing-box
 600 ./devices/edge1/sing-box/edge1.json
+600 ./devices/edge1/sing-box/edge1.sing-box.zip
 600 ./devices/edge1/sing-box/home.lan.edge1.json
 600 ./devices/edge1/sing-box/srv.full.edge1.json
 600 ./devices/edge1/sing-box/srv.list.edge1.json
@@ -59,6 +60,7 @@
 600 ./devices/edge5/config/warp.edge5.conf
 700 ./devices/edge5/sing-box
 600 ./devices/edge5/sing-box/edge5.json
+600 ./devices/edge5/sing-box/edge5.sing-box.zip
 600 ./devices/edge5/sing-box/nord.list.edge5.json
 600 ./devices/edge5/sing-box/nord.us1.edge5.json
 600 ./devices/edge5/sing-box/nord.us2.edge5.json

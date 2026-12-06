@@ -84,6 +84,7 @@ warp.edge1.json                                  new
 edge1.json                                       new
 warped.list.edge1.json                           new
 srv.list.edge1.json                              new
+edge1.sing-box.zip                               new
 (not checked: sing-box isn't installed on this Mac)
 
 Next: import the profiles you want in the sing-box app on this Mac
@@ -131,6 +132,7 @@ warp.edge1.json                                  unchanged
 edge1.json                                       unchanged
 warped.list.edge1.json                           unchanged
 srv.list.edge1.json                              unchanged
+edge1.sing-box.zip                               unchanged
 (not checked: sing-box isn't installed on this Mac)
 
 Next: import the profiles you want in the sing-box app on this Mac
@@ -252,9 +254,11 @@ nord.us2.edge5.json                              new
 warp.edge5.json                                  new
 edge5.json                                       new
 nord.list.edge5.json                             new
+edge5.sing-box.zip                               new
 (not checked: sing-box isn't installed on this Mac)
 
 Next: AirDrop the profiles you want to the device and import each in sing-box
+      (edge5.sing-box.zip has them all: open it in Files to unzip it)
       (Profiles > New Profile > Import). The composite (every tunnel) and the
       .list. groups (one server's, or the warped ones) switch tunnels in the app's
       picker without dropping the VPN; a one-tunnel profile switches by switching
@@ -275,9 +279,11 @@ nord.us2.edge5.json                              unchanged
 warp.edge5.json                                  unchanged
 edge5.json                                       unchanged
 nord.list.edge5.json                             unchanged
+edge5.sing-box.zip                               unchanged
 (not checked: sing-box isn't installed on this Mac)
 
 Next: AirDrop the profiles you want to the device and import each in sing-box
+      (edge5.sing-box.zip has them all: open it in Files to unzip it)
       (Profiles > New Profile > Import). The composite (every tunnel) and the
       .list. groups (one server's, or the warped ones) switch tunnels in the app's
       picker without dropping the VPN; a one-tunnel profile switches by switching

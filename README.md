@@ -279,7 +279,7 @@ this Mac's folder (or, with `--sing-box`, a first device's); `singbox.sh new
 | `config/` | Every tunnel, one `.conf` each; the file name is the tunnel name. Plain configs go here as they are; the `warped.*` files and `warp.<device>.conf` are written for you | both |
 | `warp/` | The device's own WARP account (`wgcf-account.toml`, `wgcf-profile.conf`) | both |
 | `exports/` | Zips from the WireGuard app's *Export Tunnels to Zip…*, if you keep tunnels there ([extract](#tunnelsh)) | Local Mac Tunnels |
-| `sing-box/` | The sing-box profiles built from `config/`, to import in the app | Sing-Box Device Tunnels |
+| `sing-box/` | The sing-box profiles built from `config/`, to import in the app, and `<device>.sing-box.zip`, all of them in one file | Sing-Box Device Tunnels |
 | `.warp-endpoint` | This device's WARP endpoint, if it differs from the global one ([WARP endpoint](#warp-endpoint)) | both |
 
 Only `config/` is required. A device with nothing else (as wireguard-tools
@@ -541,6 +541,10 @@ device yet, or another one? `singbox.sh new <device>` first):
 | `<group>.list.<device>.json` | One group of tunnels (below) | In the picker, as in the composite |
 | `<tunnel>.json` (e.g. `warped.proton.chicago.iphone.json`, `dengar.iphone.json`, `warp.iphone.json`) | One tunnel | By starting another profile: the VPN drops for a moment |
 
+`build` also writes `<device>.sing-box.zip`, every profile above in one file, for
+sending them all at once. The app can't import a zip: open it in Files on
+the device, which unzips it, then import the profiles you want from there.
+
 A group is every tunnel whose name starts with the same first word (in any
 case), the server it goes to: `<server>.list.<device>.json`.
 
@@ -589,10 +593,11 @@ chat or a shared folder.
 
 **iPhone or iPad**
 
-1. AirDrop the profile from `sing-box/` to the device.
+1. AirDrop the profile from `sing-box/` to the device (or `<device>.sing-box.zip`,
+   every profile, saved to Files and opened there to unzip it).
 2. Open it in the sing-box app, which adds it as a new profile (or, in the
    app: *Profiles > New Profile > Import*).
-3. Delete the copy you sent.
+3. Delete the copy you sent (the zip and its folder too).
 
 **Apple TV**
 
@@ -625,7 +630,7 @@ build, but its `warped.<carrier>.<device>.conf` stays in `config/` until you del
 | Command | What |
 |---------|------|
 | `new <device>` | Make `~/wg-tunnels/devices/<device>/` (or add to one that exists), register the device's own WARP account (needs `wgcf`), and write `config/warp.<device>.conf` (WARP alone, for the WireGuard app) |
-| `build <device>` | Sweep its carriers, then write its profiles into its `sing-box/` |
+| `build <device>` | Sweep its carriers, then write its profiles into its `sing-box/`, and `<device>.sing-box.zip` with all of them |
 | `list` | Each device's carriers, tunnels and profiles, whether it has a WARP account, and which is this Mac |
 
 ### sing-box on this Mac

@@ -17,4 +17,5 @@ __pycache__/
 
 # Test fixtures: fake keys only
 !tests/golden/**/*.conf
+!tests/golden/**/*.zip
 !tests/golden/**/sing-box/
