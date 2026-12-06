@@ -36,7 +36,8 @@ the behavior; this file says how to change it without tangling it again.
     only files with a `# wireguard-tools client:` line. A `warped.*` file
     has that line too (copied from its carrier), but it's the sweep's:
     extract replaces it like the rest. What it replaces or takes out is kept as
-    `<name>.conf.<stamp>.bak`, never deleted, and it asks on a terminal first.
+    `config/backups/<name>.conf.<stamp>.bak` (wireguard-tools' folder too), never
+    deleted, and it asks on a terminal first.
   - Nothing else in `config/` is ours to rewrite.
 - **Each repo writes its own README in `devices/`:** `README-tunnels.md`
   here (`store.write_readme`, from `wgtun/readmes/`), `README-tools.md` by

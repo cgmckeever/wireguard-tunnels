@@ -15,7 +15,7 @@
 #                           Replace config/ with the .conf files in the newest
 #                           zip in exports/ (or the one given): the zip is the
 #                           authority, configs not in it are taken out. What's
-#                           replaced or taken out is kept as <name>.conf.<time>.bak;
+#                           replaced or taken out is kept in config/backups/;
 #                           in a terminal it asks first (-y: don't ask). The zip is kept.
 #   tunnel.sh import [dir] [-y]
 #                           Sweep carriers/ into config/ (wgwarp-sweep.sh; not
@@ -1524,7 +1524,7 @@ tools_copy() {
 }
 
 cmd_extract() {
-    local zip="" yes="" a tmp f name n=0 rc dir exports configs zipnames plan="" changes="" answer stamp
+    local zip="" yes="" a tmp f name n=0 rc dir exports configs backups zipnames plan="" changes="" answer stamp
     for a in "$@"; do
         case "$a" in
             -y) yes=1 ;;
@@ -1532,7 +1532,7 @@ cmd_extract() {
         esac
     done
     dir=$(mac_dir) || exit 1
-    exports="$dir/exports" configs="$dir/config"
+    exports="$dir/exports" configs="$dir/config" backups="$dir/config/backups"
     if [ -z "$zip" ]; then
         zip=$(ls -t "$exports"/*.zip 2>/dev/null | head -1)
         [ -n "$zip" ] || die "No zip in ${exports} — WireGuard app → Export Tunnels to Zip… into ${exports}"
@@ -1551,8 +1551,8 @@ cmd_extract() {
     [ "$n" -gt 0 ] || { rm -rf "$tmp"; die "No .conf files in ${zip}"; }
 
     # The plan, nothing changed yet. A config that's replaced or removed may hold the only
-    # copy of its key: it's kept beside the rest as <name>.<stamp>.bak (wireguard-tools'
-    # naming), never deleted, and on a terminal this asks first (-y: don't ask).
+    # copy of its key: it's kept as backups/<name>.<stamp>.bak (wireguard-tools' folder
+    # and naming), never deleted, and on a terminal this asks first (-y: don't ask).
     for f in "$tmp"/*.conf; do
         name=$(basename "$f")
         if [ -f "$configs/$name" ] && tools_copy "$configs/$name"; then plan+="kept $name"$'\n'
@@ -1572,8 +1572,8 @@ cmd_extract() {
         [ -n "$name" ] || continue
         case "$a" in
             kept)    echo "  ${name%.conf}: kept (wireguard-tools' copy)" ;;
-            updated) echo "  ${name%.conf}: updated (the old one kept as ${name}.<time>.bak)" ;;
-            removed) echo "  ${name%.conf}: removed, not in the zip (kept as ${name}.<time>.bak)" ;;
+            updated) echo "  ${name%.conf}: updated (the old one kept as backups/${name}.<time>.bak)" ;;
+            removed) echo "  ${name%.conf}: removed, not in the zip (kept as backups/${name}.<time>.bak)" ;;
             *)       echo "  ${name%.conf}: $a" ;;
         esac
     done <<< "$plan"
@@ -1584,21 +1584,26 @@ cmd_extract() {
 
     # New and updated first, removals last: each step a rename, so a run that stops
     # part-way leaves every key somewhere (the zip's still in $tmp, an old one as .bak).
+    # backups/ is in config/, so a hard link or rename there stays on one file system.
     stamp=$(date +%Y%m%d-%H%M%S)
+    if [ -n "$changes" ]; then
+        mkdir -p "$backups" && chmod 700 "$backups" \
+            || { rm -rf "$tmp"; die "Can't make ${backups}: nothing extracted"; }
+    fi
     chmod 600 "$tmp"/*.conf
     while read -r a name; do
         case "$a" in
             new) mv "$tmp/$name" "$configs/$name" || die "Can't move ${name} into ${configs} (it's in ${tmp})" ;;
             updated)
                 # A second name for the old file first, then the new one renamed over it
-                ln "$configs/$name" "$(bak_name "$configs/$name" "$stamp")" \
+                ln "$configs/$name" "$(bak_name "$backups/$name" "$stamp")" \
                     || die "Can't keep the old ${name}: nothing replaced (the zip's configs are in ${tmp})"
                 mv -f "$tmp/$name" "$configs/$name" || die "Can't move ${name} into ${configs} (it's in ${tmp})" ;;
         esac
     done <<< "$plan"
     while read -r a name; do
         [ "$a" = removed ] || continue
-        mv "$configs/$name" "$(bak_name "$configs/$name" "$stamp")" || die "Can't move ${name} aside"
+        mv "$configs/$name" "$(bak_name "$backups/$name" "$stamp")" || die "Can't move ${name} into ${backups}"
     done <<< "$plan"
     rm -rf "$tmp"
 }

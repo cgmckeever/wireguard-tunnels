@@ -89,13 +89,14 @@ class Folder:
         self.name = os.path.basename(os.path.abspath(path))   # the device, always last in its tunnels' names
         self.carriers = os.path.join(path, "carriers")       # WireGuard configs to carry WARP
         self.config = os.path.join(path, "config")           # every tunnel the device runs
+        self.backups = os.path.join(self.config, "backups")  # retired configs (tunnel.sh extract, wireguard-tools)
         self.warp = os.path.join(path, "warp")               # its wgcf WARP account and profile
         self.account = os.path.join(self.warp, "wgcf-account.toml")
         self.profile = os.path.join(self.warp, "wgcf-profile.conf")
         self.sing_box = os.path.join(path, "sing-box")       # singbox.sh build's
         self.exports = os.path.join(path, "exports")         # WireGuard app exports (tunnel.sh extract)
         # What holds private keys (as their folders do: 0700, files 0600)
-        self.private = (self.carriers, self.config, self.warp, self.exports, self.sing_box)
+        self.private = (self.carriers, self.config, self.backups, self.warp, self.exports, self.sing_box)
 
     @classmethod
     def of(cls, device: str) -> Folder:

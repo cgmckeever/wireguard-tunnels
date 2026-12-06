@@ -45,6 +45,15 @@ def test_a_profile_build_doesnt_make(tmp_store):
         ("error", "sing-box/extra.json isn't a file build makes: run singbox.sh build ph")]
 
 
+def test_backups_hold_keys_too(tmp_store):
+    built_phone(tmp_store)
+    tmp_store.put("devices/ph/config/backups/dengar.ph.conf.20261206-120000.bak", client("dengar"), mode=0o644)
+    os.chmod(tmp_store.path("devices/ph/config/backups"), 0o755)
+    assert check.check_device("ph") == [
+        ("error", "config/backups/ is 755, should be 700"),
+        ("error", "config/backups/dengar.ph.conf.20261206-120000.bak is 644, should be 600")]
+
+
 def test_modes_problems_keepalive(tmp_store):
     tmp_store.device("tv", carriers=False, warp=False)
     tmp_store.put("devices/tv/config/home.tv.conf", client("home", keepalive=None), mode=0o644)

@@ -218,13 +218,15 @@ def extract_world(tmp_path):
     return cfg, zp, env
 
 
-def baks(cfg, name):
-    return sorted(p.name for p in cfg.iterdir() if p.name.startswith(name + ".") and p.name.endswith(".bak"))
+def baks(folder, name):
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if p.name.startswith(name + ".") and p.name.endswith(".bak"))
 
 
 def test_extract_retires_what_it_replaces_or_removes_to_bak(tmp_path):
     """M4 (review 1795904321): nothing is deleted. The old a.conf and b.conf (perhaps the only
-    copy of its key) are kept as <name>.<stamp>.bak; wireguard-tools' copy stays; c arrives."""
+    copy of its key) are kept as backups/<name>.<stamp>.bak; wireguard-tools' copy stays; c arrives."""
     cfg, zp, env = extract_world(tmp_path)
     r = subprocess.run(["bash", TUNNEL_SH, "extract", str(zp), "-y"], env=env, stdin=subprocess.DEVNULL,
                        capture_output=True, text=True)
@@ -232,10 +234,13 @@ def test_extract_retires_what_it_replaces_or_removes_to_bak(tmp_path):
     assert (cfg / "a.conf").read_text() == "[Interface]\nPrivateKey = NEW-A\n"
     assert (cfg / "c.conf").read_text() == "[Interface]\nPrivateKey = NEW-C\n"
     assert not (cfg / "b.conf").exists() and (cfg / "t.conf").exists()
-    (a_bak,), (b_bak,) = baks(cfg, "a.conf"), baks(cfg, "b.conf")
+    bk = cfg / "backups"
+    assert baks(cfg, "a.conf") == baks(cfg, "b.conf") == []            # none beside the configs
+    (a_bak,), (b_bak,) = baks(bk, "a.conf"), baks(bk, "b.conf")
     assert re.fullmatch(r"a\.conf\.\d{8}-\d{6}\.bak", a_bak)
-    assert (cfg / a_bak).read_text().endswith("OLD-A\n") and (cfg / b_bak).read_text().endswith("ONLY-B\n")
-    assert "b: removed, not in the zip (kept as b.conf.<time>.bak)" in r.stdout and "  t:" not in r.stdout
+    assert (bk / a_bak).read_text().endswith("OLD-A\n") and (bk / b_bak).read_text().endswith("ONLY-B\n")
+    assert bk.stat().st_mode & 0o777 == 0o700
+    assert "b: removed, not in the zip (kept as backups/b.conf.<time>.bak)" in r.stdout and "  t:" not in r.stdout
     assert all((cfg / n).stat().st_mode & 0o777 == 0o600 for n in ("a.conf", "c.conf"))   # what it wrote
     assert not list(cfg.parent.glob(".extract.*"))
 
