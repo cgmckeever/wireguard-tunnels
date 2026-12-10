@@ -24,10 +24,11 @@ Everything WARP-specific about a config is done here; tunnel.sh import checks
 it, and singbox.sh build makes its sing-box form (the detour, the inner MTU).
 
 A carrier's AllowedIPs beyond the WARP endpoint come from its header lines:
-  # device-network: 10.9.8.0/24     (the wireguard-tools server repo writes this)
+  # device-network: 10.9.1.0/24     (the wireguard-tools server repo writes this)
   # tunnel-routes: 10.0.0.5/32       (add your own; a "#" after them is a comment)
-device-network is the server's static device addresses: with it the server
-and this device reach each other through the carrier. tunnel-routes is
+device-network is the server's static device addresses, 10.9.<its number>.0/24
+(each server its own; one set up before numbers keeps 10.9.8.0/24): with it the
+server and this device reach each other through the carrier. tunnel-routes is
 anything else that should go through the carrier instead of WARP. Rebuilt
 every sweep: delete a line and it's gone.
 

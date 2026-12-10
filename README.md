@@ -354,12 +354,16 @@ device the server, unless that address is in `AllowedIPs` too. The sweep adds
 these *extras* from two kinds of header line in the carrier file:
 
 ```ini
-# device-network: 10.9.8.0/24     # written by wireguard-tools
+# device-network: 10.9.1.0/24     # written by wireguard-tools
 # tunnel-routes: 10.0.0.5/32      # your own: anything else to send through the carrier
 ```
 
 `device-network` is the server's static device addresses, written by
-wireguard-tools: `10.9.8.1` is the server, `10.9.8.<number>` a device.
+wireguard-tools. Each server has its own, from its number S: `10.9.S.0/24`, where
+`10.9.S.1` is the server and `10.9.S.<number>` a device (a server set up before
+numbers keeps `10.9.8.0/24` until it's given one). Carriers from two servers carry
+two networks, each through its own carrier; when a server's number changes, its
+configs and carriers are re-sent with the new line, and the next sweep follows.
 
 Extras are rebuilt on every sweep: delete a line and they're gone the next
 time. A `#` after the addresses starts a

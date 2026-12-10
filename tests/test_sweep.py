@@ -23,10 +23,10 @@ def run(tmp_store, device: str) -> sweep.Sweep:
 def test_warped_carries_warp_and_its_extras_only(tmp_store):
     tmp_store.device("ph")
     tmp_store.put("devices/ph/carriers/srv.conf", client(
-        "srv", keepalive=15, head="# device-network: 10.9.8.0/24\n# tunnel-routes: 192.168.5.0/24, 10.0.0.0/4 # wide"))
+        "srv", keepalive=15, head="# device-network: 10.9.3.0/24\n# tunnel-routes: 192.168.5.0/24, 10.0.0.0/4 # wide"))
     run(tmp_store, "ph")
     out = Conf(tmp_store.read("devices/ph/config/warped.srv.ph.conf"))
-    assert out.items("AllowedIPs") == ["162.159.192.1/32", "10.9.8.0/24", "192.168.5.0/24"]
+    assert out.items("AllowedIPs") == ["162.159.192.1/32", "10.9.3.0/24", "192.168.5.0/24"]
     assert out.values("DNS") == []
     assert out.values("PersistentKeepalive") == ["25"]          # the sweep's, not the carrier's 15
 
@@ -40,7 +40,7 @@ def test_carrier_without_allowed_ips_gets_one(tmp_store):
 
 
 @pytest.mark.parametrize("entry,verdict", [
-    ("10.9.8.0/24", "kept"), ("10.0.0.5", "kept"), ("fd00:1::/48", "kept"),
+    ("10.9.3.0/24", "kept"), ("10.9.0.0/16", "kept"), ("10.0.0.5", "kept"), ("fd00:1::/48", "kept"),
     ("10.0.0.0/4", "wide"), ("fd00::/8", "wide"),
     ("300.1.1.1", "bad"), ("vpn.example.net", "bad"), ("10.0.0.0/33", "bad"),
     (":", "bad"), ("::::", "bad"), ("1:2:3:4:5:6:7:8:9:a:b", "bad"),

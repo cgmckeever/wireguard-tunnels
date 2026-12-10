@@ -27,7 +27,7 @@ def build(tmp_store, device: str):
 def phone(tmp_store):
     tmp_store.device("ph")
     tmp_store.put("devices/ph/carriers/proton.chi.conf",
-                  client("proton", mtu=1280, head="# device-network: 10.9.8.0/24"))
+                  client("proton", mtu=1280, head="# device-network: 10.9.1.0/24"))
     tmp_store.put("devices/ph/config/dengar.chi.ph.conf", client("dengar.chi", keepalive=30, psk=True))
     tmp_store.put("devices/ph/config/dengar.ph.conf", client("dengar"))
     return tmp_store
@@ -73,7 +73,7 @@ def test_warped_rides_its_carrier(phone):
     assert (carrier["tag"], warp["tag"]) == ("carrier.proton.chi.ph", "warped.proton.chi.ph")
     assert warp["detour"] == carrier["tag"]
     assert warp["mtu"] == 1200                          # carrier 1280 - 80
-    assert files["warped.proton.chi.ph.json"]["route"]["rules"][-1] == {"ip_cidr": ["10.9.8.0/24"],
+    assert files["warped.proton.chi.ph.json"]["route"]["rules"][-1] == {"ip_cidr": ["10.9.1.0/24"],
                                                                        "outbound": "carrier.proton.chi.ph"}
 
 
@@ -86,11 +86,22 @@ def test_composite_warped_first_warp_last_smallest_mtu(phone):
 
 
 def test_a_network_two_carriers_claim_goes_to_the_first(phone):
-    phone.put("devices/ph/carriers/proton.nyc.conf", client("nyc", head="# device-network: 10.9.8.0/24"))
+    """Two carriers from one server share its device network."""
+    phone.put("devices/ph/carriers/proton.nyc.conf", client("nyc", head="# device-network: 10.9.1.0/24"))
     files, said = build(phone, "ph")
     rules = [r for r in files["ph.json"]["route"]["rules"] if "ip_cidr" in r]
-    assert rules == [{"ip_cidr": ["10.9.8.0/24"], "outbound": "carrier.proton.chi.ph"}]
-    assert any("10.9.8.0/24 is in two carriers" in s for s in said)
+    assert rules == [{"ip_cidr": ["10.9.1.0/24"], "outbound": "carrier.proton.chi.ph"}]
+    assert any("10.9.1.0/24 is in two carriers" in s for s in said)
+
+
+def test_carriers_from_two_servers_each_keep_their_device_network(phone):
+    """Each server has its own (10.9.<server>.0/24): no clash, each to its own carrier."""
+    phone.put("devices/ph/carriers/proton.nyc.conf", client("nyc", head="# device-network: 10.9.2.0/24"))
+    files, said = build(phone, "ph")
+    rules = [r for r in files["ph.json"]["route"]["rules"] if "ip_cidr" in r]
+    assert rules == [{"ip_cidr": ["10.9.1.0/24"], "outbound": "carrier.proton.chi.ph"},
+                     {"ip_cidr": ["10.9.2.0/24"], "outbound": "carrier.proton.nyc.ph"}]
+    assert not any("in two carriers" in s for s in said)
 
 
 def test_warnings_split_and_no_keepalive(phone):

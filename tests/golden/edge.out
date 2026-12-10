@@ -7,7 +7,7 @@ warped.q.edge1                           new        not there: add it in the app
 warped.y.edge1                           new        not there: add it in the app
 warped.q.edge1                           skipped    warped.q.conf: another carrier already makes warped.q.edge1
 warped.x.edge1                           new        not there: add it in the app
-                                         └ also carries 10.9.8.0/24, 192.168.5.0/24, fd00:1::/48
+                                         └ also carries 10.9.1.0/24, 192.168.5.0/24, fd00:1::/48
                                          └ ignored, too wide (would bypass WARP): 10.0.0.0/4
                                          └ ignored, not an address: not-an-ip, 300.1.1.1
                                          └ carrier MTU 1300: WARP runs at 1220 inside (IPv6 and QUIC fall back)
@@ -31,7 +31,7 @@ warped.q.edge1                           unchanged  not there: add it in the app
 warped.y.edge1                           unchanged  not there: add it in the app
 warped.q.edge1                           skipped    warped.q.conf: another carrier already makes warped.q.edge1
 warped.x.edge1                           unchanged  not there: add it in the app
-                                         └ also carries 10.9.8.0/24, 192.168.5.0/24, fd00:1::/48
+                                         └ also carries 10.9.1.0/24, 192.168.5.0/24, fd00:1::/48
                                          └ ignored, too wide (would bypass WARP): 10.0.0.0/4
                                          └ ignored, not an address: not-an-ip, 300.1.1.1
                                          └ carrier MTU 1300: WARP runs at 1220 inside (IPv6 and QUIC fall back)
@@ -56,7 +56,7 @@ warped.q.edge1                           unchanged
 warped.y.edge1                           unchanged  
 warped.q.edge1                           skipped    warped.q.conf: another carrier already makes warped.q.edge1
 warped.x.edge1                           unchanged  
-                                         └ also carries 10.9.8.0/24, 192.168.5.0/24, fd00:1::/48
+                                         └ also carries 10.9.1.0/24, 192.168.5.0/24, fd00:1::/48
                                          └ ignored, too wide (would bypass WARP): 10.0.0.0/4
                                          └ ignored, not an address: not-an-ip, 300.1.1.1
                                          └ carrier MTU 1300: WARP runs at 1220 inside (IPv6 and QUIC fall back)
@@ -104,7 +104,7 @@ warped.q.edge1                           unchanged
 warped.y.edge1                           unchanged  
 warped.q.edge1                           skipped    warped.q.conf: another carrier already makes warped.q.edge1
 warped.x.edge1                           unchanged  
-                                         └ also carries 10.9.8.0/24, 192.168.5.0/24, fd00:1::/48
+                                         └ also carries 10.9.1.0/24, 192.168.5.0/24, fd00:1::/48
                                          └ ignored, too wide (would bypass WARP): 10.0.0.0/4
                                          └ ignored, not an address: not-an-ip, 300.1.1.1
                                          └ carrier MTU 1300: WARP runs at 1220 inside (IPv6 and QUIC fall back)

@@ -69,7 +69,7 @@ def make(root):
         "devices/edge1/carriers/x.conf",
         conf(
             "x",
-            head="# wireguard-tools client: x.edge1 on srv\n# device-network: 10.9.8.0/24\n"
+            head="# wireguard-tools client: x.edge1 on srv\n# device-network: 10.9.1.0/24\n"
             "# tunnel-routes: 192.168.5.0/24, 10.0.0.0/4 # wide one\n"
             "# tunnel-routes: not-an-ip, 300.1.1.1, fd00:1::/48",
             extra_if="MTU = 1300",
