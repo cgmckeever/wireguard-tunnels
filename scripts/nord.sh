@@ -29,7 +29,7 @@
 # keeps its Nord server while that one is still among Nord's recommended ones
 # for the country and no other file uses it. A server's file keeps its jump code
 # (the jump's identity there) and its place, as made or edited by hand (an earlier
-# "<place> (Nord <server>)" label is made again). Only files with a "# source: nord"
+# "<place> (Nord <server>)" label is made again; another earlier label is kept whole as the place). Only files with a "# source: nord"
 # line are ever regenerated; any other file of that name is left alone.
 #
 # One Nord server per file: Nord gives one WireGuard key per account, so every
@@ -230,11 +230,12 @@ if [ "$kind" = server ]; then
     if [ -f "$out" ]; then
         code=$(sed -n 's/^# jump: \([^ ]*\) .*/\1/p' "$out" | head -1)
         rest=$(sed -n 's/^# jump: [^ ]* \(.*\)$/\1/p' "$out" | head -1)
-        # "<provider> <place>": the place kept. An earlier label as made ("<place> (Nord
-        # <server>)", one piece) is made again.
+        # "Nord <place>": the place kept. An earlier label as made ("<place> (Nord <server>)")
+        # is made again; any other earlier one (edited by hand: "My Newark") is the place, whole.
         case "$rest" in
             *" (Nord "*")") ;;
-            *" "*) jplace="${rest#* }" ;;
+            "Nord "*) jplace="${rest#Nord }" ;;
+            *) jplace="$rest" ;;
         esac
         valid_code "$code" || code="" jplace=""
     fi

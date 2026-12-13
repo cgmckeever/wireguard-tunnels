@@ -349,6 +349,11 @@ def test_nord_keeps_a_servers_jump_code_and_label_when_run_again(tmp_path):
     r = nord("server", "bossk", "us", "newark")
     assert r.returncode == 0, r.stderr
     assert jump_line(newark) == "# jump: ne2-us Nord C12, United States"   # an earlier label, made again
+
+    newark.write_text(newark.read_text().replace(jump_line(newark), "# jump: ne2-us My Newark"))
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 0, r.stderr
+    assert jump_line(newark) == "# jump: ne2-us Nord My Newark"   # an earlier hand edit: the place, whole
     log = (tmp_path / "curl.log").read_text()
     assert "tok-SECRET-123" not in log and "--config" in log        # the token never on curl's command line
 
