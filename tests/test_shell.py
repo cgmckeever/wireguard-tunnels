@@ -321,7 +321,8 @@ def jump_line(path):
 def test_nord_keeps_a_servers_jump_code_and_label_when_run_again(tmp_path):
     """M2 (review 1795904321): the code is the jump's identity on the server (px-<code>).
     A rerun refreshes the Nord server but keeps the file's code, even once the file that
-    made it take a digit is gone; a label edited by hand is kept, one as made is redone."""
+    made it take a digit is gone, and its place, as made or edited by hand; an earlier
+    "<place> (Nord <server>)" label is made again in today's form (code, provider, place)."""
     carriers, nord = nord_world(tmp_path)
     r = nord("server", "bossk", "us", "new york")
     assert r.returncode == 0, r.stderr
@@ -329,18 +330,25 @@ def test_nord_keeps_a_servers_jump_code_and_label_when_run_again(tmp_path):
     assert r.returncode == 0, r.stderr
     newark = carriers / "nord.us.newark.conf"
     assert jump_line(carriers / "nord.us.new-york.conf").startswith("# jump: new-us ")
-    assert jump_line(newark) == "# jump: ne2-us C12, United States (Nord us12)"
+    assert jump_line(newark) == "# jump: ne2-us Nord C12, United States"
+    assert "# nord: us12.nordvpn.com, C12, United States" in newark.read_text()
 
     (carriers / "nord.us.new-york.conf").unlink()
     (tmp_path / "HOST_12").write_text("us99.nordvpn.com")          # Nord moves Newark to another server
     r = nord("server", "bossk", "us", "newark")
     assert r.returncode == 0, r.stderr
-    assert jump_line(newark) == "# jump: ne2-us C12, United States (Nord us99)"   # code kept, label redone
+    assert jump_line(newark) == "# jump: ne2-us Nord C12, United States"   # code and place kept
+    assert "# nord: us99.nordvpn.com, " in newark.read_text()             # the server redone
 
-    newark.write_text(newark.read_text().replace(jump_line(newark), "# jump: ne2-us My Newark"))
+    newark.write_text(newark.read_text().replace(jump_line(newark), "# jump: ne2-us Nord My Newark"))
     r = nord("server", "bossk", "us", "newark")
     assert r.returncode == 0, r.stderr
-    assert jump_line(newark) == "# jump: ne2-us My Newark"
+    assert jump_line(newark) == "# jump: ne2-us Nord My Newark"
+
+    newark.write_text(newark.read_text().replace(jump_line(newark), "# jump: ne2-us C12, United States (Nord us12)"))
+    r = nord("server", "bossk", "us", "newark")
+    assert r.returncode == 0, r.stderr
+    assert jump_line(newark) == "# jump: ne2-us Nord C12, United States"   # an earlier label, made again
     log = (tmp_path / "curl.log").read_text()
     assert "tok-SECRET-123" not in log and "--config" in log        # the token never on curl's command line
 

@@ -723,8 +723,10 @@ here. Its `carriers/` holds that server's exits (wireguard-tools calls them
 
 You can add exits by hand or with [`nord.sh`](#nordvpn): save a config from
 your VPN provider in `fleet/servers/<server>/carriers/`, then run `wgt-ctl
-<server> jump-add`. The first time, it asks what the file is and writes a
-`# jump: <code> <label>` line into it; `nord.sh` writes that line for you. See
+<server> jump-add`. The first time, it asks where the file leaves (and whose network it is, when the
+file doesn't say) and writes a `# jump: <code> <provider> <place>` line into it
+(`# jump: par-fr Proton Paris, France`, shown as `Paris, France (Proton)`); `nord.sh`
+writes that line for you. See
 wireguard-tools' [Adding jumps from your machine](https://github.com/cgmckeever/wireguard-tools#adding-jumps-from-your-machine).
 
 ### Pucks (wireguard-tools)
@@ -984,7 +986,8 @@ nord.sh server dengar us "new york"       # fleet/servers/dengar/carriers/nord.u
   as shared). On two Nord servers at once that works; twice on one server,
   both break. So a server any other Nord file uses (any device or server) is
   skipped for the next one Nord recommends.
-- **Servers** get a `# jump: <code> <city, country> (Nord <server>)` line, so
+- **Servers** get a `# jump: <code> Nord <city, country>` line (the Nord server is
+  in its `# nord:` line; a rerun keeps the code and place, edited or not), so
   `wgt-ctl <server> jump-add` adds it under that code: `nd-<cc>` for any city,
   or the city's first three letters and the country (`hon-us`) the way wgt-ctl
   names jumps, with a digit if that code is taken (`new-us`, `ne2-us`). Nord's

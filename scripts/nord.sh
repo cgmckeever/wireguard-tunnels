@@ -19,7 +19,8 @@
 #                     tunnel, Nord as the exit
 #   server            fleet/servers/<server>/carriers/nord.<cc>[.<city>].conf: an exit for
 #                     wireguard-tools (wgt-ctl <server> jump-add), with a "# jump:
-#                     <code> <city, country> (Nord <server>)" line. The code is
+#                     <code> Nord <city, country>" line (code, provider, place:
+#                     wireguard-tools shows "<city, country> (Nord)"). The code is
 #                     nd-<cc>, or for a city its first letters and the country
 #                     (hon-us), the way wgt-ctl names jumps.
 # A device can have both a carrier and a config for one place.
@@ -27,8 +28,8 @@
 # Running it again for the same holder and place regenerates that file. It
 # keeps its Nord server while that one is still among Nord's recommended ones
 # for the country and no other file uses it. A server's file keeps its jump code
-# (the jump's identity there) and a label edited by hand; a label as made is made
-# again. Only files with a "# source: nord"
+# (the jump's identity there) and its place, as made or edited by hand (an earlier
+# "<place> (Nord <server>)" label is made again). Only files with a "# source: nord"
 # line are ever regenerated; any other file of that name is left alone.
 #
 # One Nord server per file: Nord gives one WireGuard key per account, so every
@@ -211,7 +212,7 @@ place="${city:+$city, }$cname"
 # the country (hon-us), as wgt-ctl names jumps; 2-6 characters. One another
 # file on that server already has gets a digit instead of its third letter.
 # The code is the jump's identity on the server (px-<code>): a file that already has
-# one keeps it, and its label, whatever the other files hold now (a rerun refreshes
+# one keeps it, and its place, whatever the other files hold now (a rerun refreshes
 # the Nord server, it doesn't rename the jump). Only a new file gets a code made.
 # valid_code: wireguard-tools' new_exit_code (wgt/store.py: valid_exit_code, and not all):
 # what a jump nord.sh writes may be called. Pinned to its examples in tests/test_shell.py.
@@ -225,11 +226,17 @@ if [ "$kind" = server ]; then
         [ "$f" = "$out" ] && continue
         codes+="$(sed -n 's/^# jump: \([^ ]*\) .*/\1/p' "$f" | head -1) "
     done
-    code="" label=""
+    code="" jplace=""
     if [ -f "$out" ]; then
         code=$(sed -n 's/^# jump: \([^ ]*\) .*/\1/p' "$out" | head -1)
-        label=$(sed -n 's/^# jump: [^ ]* \(.*\)$/\1/p' "$out" | head -1)
-        valid_code "$code" || code="" label=""
+        rest=$(sed -n 's/^# jump: [^ ]* \(.*\)$/\1/p' "$out" | head -1)
+        # "<provider> <place>": the place kept. An earlier label as made ("<place> (Nord
+        # <server>)", one piece) is made again.
+        case "$rest" in
+            *" (Nord "*")") ;;
+            *" "*) jplace="${rest#* }" ;;
+        esac
+        valid_code "$code" || code="" jplace=""
     fi
     if [ -z "$code" ]; then
         letters=$(tr '[:upper:]' '[:lower:]' <<< "$want_city" | tr -cd 'a-z')   # the city's own letters
@@ -261,11 +268,10 @@ mkdir -p "$dir" && chmod 700 "$dir" || die "can't create $dir"
 tmp=$(mktemp "$dir/.nord.XXXXXX") || die "mktemp failed in $dir"
 trap 'rm -f "$tmp"' EXIT
 {
-    # The label: one as made ("<place> (Nord <server>)") is made again, for the place and
-    # server now; one edited by hand (not ending so) is kept as it is.
+    # code, provider (one word, as wgt-ctl's jump-add reads it), place: the file's own
+    # if it has one, else the place now. The Nord server is in the "# nord:" line.
     if [ "$kind" = server ]; then
-        case "$label" in ""|*" (Nord "*")") label="$place (Nord $short)" ;; esac
-        echo "# jump: $code $label"
+        echo "# jump: $code Nord ${jplace:-$place}"
     fi
     echo "$source_line"
     echo "# nord: $host, $place"
